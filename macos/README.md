@@ -26,12 +26,9 @@ and gets the shared set only. To install:
 mise run metapac -- sync
 ```
 
-AeroSpace comes from a third-party tap, `nikitabobko/tap`, so the package name
-carries the tap. Trust the tap once per machine, or the sync aborts:
-
-```sh
-brew trust nikitabobko/tap
-```
+AeroSpace comes from a third-party tap, `nikitabobko/tap`. It is listed in
+`repos` in `macos-personal.toml`, and metapac taps and trusts it itself, so there
+is no separate step.
 
 Raycast is an ordinary homebrew-cask package. It covers two Hyprland bindings
 that have no macOS counterpart: the application launcher on `SUPER + r`, and the

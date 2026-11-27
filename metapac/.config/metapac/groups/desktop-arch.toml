@@ -328,6 +328,10 @@ arch = { packages = [
   "libva-utils",
   "libvirt",
   "libwnck3",
+  # lig: IDE-style completion popup (KevenGoncalves/lig). Pinned release + sha256
+  # in the PKGBUILD. Shell wiring is NOT `lig install` (it writes the stowed rc
+  # files); see macos.toml.
+  "lig-bin",
   "linux-cachyos",
   "linux-cachyos-headers",
   "linux-cachyos-lts",

@@ -22,6 +22,7 @@ if command -q metapac
     function metapac --wraps metapac --description "metapac: bun color workaround + hardware-derived --hostname"
         set -lx PATH /usr/bin $PATH
         set -lx FORCE_COLOR 0
+        set -lx HOMEBREW_NO_ASK 1 # brew 7 asks per install; see mise.toml metapac task
         command metapac --hostname (metapac-hostname-key) $argv
     end
 end

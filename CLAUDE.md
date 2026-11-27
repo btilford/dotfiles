@@ -803,8 +803,8 @@ at `~/.config/metapac/`; group files are the source of truth.
   `[arch] package_manager = "paru"` is required so AUR installs stay behind the
   aur-policy gate. `npm` and `pipx` are deliberately disabled.
 - **Group files:** `core.toml` (cross-platform), `desktop-arch.toml` (Arch),
-  `macos.toml` (both Macs), `macos-personal.toml` and `macos-work.toml` (one Mac
-  each). Moving a package `core` → `desktop-arch` is Arch-neutral (Arch enables
+  `macos.toml` (both Macs), `macos-personal.toml` (personal Mac) and
+  `macos-work.toml` (work Mac — **owned by `private-dotfiles`**, see below). Moving a package `core` → `desktop-arch` is Arch-neutral (Arch enables
   both) and only drops it from the Mac's set — the safe way to make a `core`
   entry Arch-only.
 - **macOS splits by profile, the way Arch splits by GPU vendor.**
@@ -821,14 +821,31 @@ at `~/.config/metapac/`; group files are the source of truth.
   required: `gen-local-env.sh` writes an empty placeholder for every manifest
   entry, and an empty value here is the safe fallback anyway.
 
-  **`macos-work.toml` must not name an employer.** This repo is public. A
-  work-only package that cannot be named belongs in a machine-local file, not in
-  that group.
-- **A third-party tap goes in the package name.** metapac passes the token
-  straight to brew, so a cask outside homebrew-cask needs its full
-  `<tap>/<token>` form — `nikitabobko/tap/aerospace`, not `aerospace`, which
-  resolves to nothing. Add the tap to the `brew trust` bootstrap line below as
-  well, or `metapac sync` aborts on it.
+  **`macos-work.toml` is not in this repo — `private-dotfiles` owns it** and
+  stows it into `~/.config/metapac/groups/` beside these files (`--no-folding`
+  lets two repos share that directory). Work-only packages are private by
+  nature: the name of an internal tool is infrastructure disclosure, and one
+  had sat in the shared `macos.toml`, where it was also unresolvable on any Mac
+  without the work tap. `config.toml` still lists the `macos-work` group; only
+  the work key reads it, and on a work Mac missing the private repo metapac
+  stops with `reading group file ".../macos-work.toml"` rather than silently
+  installing less. The name is in `scrub.patterns`, so the privacy gate blocks
+  it from returning here.
+- **A third-party tap goes in the group's `repos`, never in the package name.**
+  `brew = { repos = ["gammons/tap"], packages = ["slk"] }` — metapac runs
+  `brew tap` and `brew trust --tap` for each repo before installing, so there is
+  no hand-run `brew trust` step. The old `<tap>/<token>` form
+  (`nikitabobko/tap/aerospace`) installed, but metapac reads installed packages
+  back as a bare name plus a repo, so it never matched: `unmanaged` listed
+  AeroSpace and `clean` would have removed it. A tapped token with no `repos`
+  entry resolves to nothing, and since the brew backend runs one
+  `brew install` per package and stops at the first failure, it aborts every
+  package after it and every later backend — which is how one bad token left a
+  fresh Mac with half its brew set and no bun/cargo/mise/uv tools.
+- **Homebrew 7 asks before every install** and metapac never passes `--yes`, so
+  `mise run metapac` and every shell's `metapac` wrapper set `HOMEBREW_NO_ASK=1`.
+  metapac's own prompt still lists the whole set first; skip that one with
+  `sync --no-confirm`.
 - **One owner per tool class.** bun owns global JS CLIs, uv owns global Python
   CLIs, mise owns runtimes. Never enable `npm`/`pipx` alongside them — two
   backends claiming the same tool breaks sync/clean semantics. The one
@@ -930,7 +947,8 @@ need interactive auth:
 
 ```bash
 gh extension install dlvhdr/gh-dash        # gh-dash (no package backend)
-brew trust jetbrains/utils shopify/shopify gammons/tap rimio-ai/rimz nikitabobko/tap  # macOS, or metapac sync aborts
+mkdir -p ~/.cargo/bin && ln -sfn /opt/homebrew/opt/rustup/bin/* ~/.cargo/bin/ && rustup default stable  # macOS: brew rustup is keg-only
+git diff --stat                            # macOS, after the first metapac sync: the GCM cask writes ~/.gitconfig (see git/CLAUDE.md)
 mise run hooks                             # hk -> .git/hooks, PER CLONE (fallback)
 mise run setup:frozen                      # skip-worktree bits, PER CLONE (.stow-frozen)
 mise run setup:git-spice                   # git-spice: template, forge URL, auth, hooks

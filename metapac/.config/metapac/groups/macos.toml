@@ -5,7 +5,16 @@
 # core) has an interpreter by the time it runs — see the note on the entry.
 # metapac itself lives in cargo (brew has no formula).
 
-brew = { packages = [
+# Third-party taps. metapac taps AND trusts each one (`brew tap` + `brew trust
+# --tap`) before installing, so no package here may carry a tap prefix and no
+# hand-run `brew trust` is needed. A tapped token without its repo listed here
+# resolves to nothing and aborts the whole sync: the brew backend runs one
+# `brew install` per package and stops at the first failure.
+brew = { repos = [
+  "gammons/tap",
+  "kevengoncalves/tap",
+  "shopify/shopify",
+], packages = [
   "1password-cli",
   "act",
   "actionlint",
@@ -49,6 +58,11 @@ brew = { packages = [
   "gh",
   "ghostty",
   "ghq",
+  # Homebrew git, not Apple's. /usr/bin/git is 2.39, and hk.gitconfig's
+  # config-based hooks need 2.54+: under Apple git the hk pre-commit and
+  # commit-msg hooks are silently never run. Undeclared, it also showed up in
+  # `metapac unmanaged`, so a `metapac clean` would have uninstalled it.
+  "git",
   "git-credential-manager",
   "git-delta",
   "git-interactive-rebase-tool",
@@ -79,6 +93,12 @@ brew = { packages = [
   "kotlin-lsp",
   "lazydocker",
   "lazygit",
+  # tap: kevengoncalves/tap. IDE-style completion popup for every shell. The
+  # package only installs the binary; NEVER run `lig install` — like
+  # `wt config shell install` it appends to ~/.zshrc / ~/.bashrc / config.fish /
+  # config.nu, which are stow symlinks into this repo. It also takes Ctrl+R,
+  # which atuin owns: wire it with `keys.history` moved or `history = false`.
+  "lig",
   "logcli",
   "lua",
   # Lua linter for `mise run lint:lua` and the hk luacheck step. Declared per OS
@@ -90,6 +110,10 @@ brew = { packages = [
   "lua-language-server",
   "luarocks",
   "make",
+  # mise itself. Bootstrapped by hand (`brew install mise`) before metapac can
+  # run, so it was never declared and `metapac clean` would have removed the
+  # tool that owns every runtime and the repo's lint toolchain.
+  "mise",
   "mongocli",
   "mongosh",
   "neovim-qt",
@@ -104,8 +128,14 @@ brew = { packages = [
   # The two tokens differ, so this cannot resolve to the wrong one by accident.
   "ollama-app",
   "p7zip",
-  "pctl",
   "php",
+  # GUI passphrase prompt for gpg commit signing. Without it the agent uses a
+  # terminal pinentry, which needs GPG_TTY — set only by nushell here — so a
+  # signed commit fails with "Inappropriate ioctl for device" from zsh/fish/bash,
+  # and always from an editor. Point the agent at it, per machine:
+  #   echo "pinentry-program $(brew --prefix)/bin/pinentry-mac" >> ~/.gnupg/gpg-agent.conf
+  #   gpgconf --kill gpg-agent
+  "pinentry-mac",
   "pipx",
   "podman",
   "podman-compose",
@@ -113,17 +143,30 @@ brew = { packages = [
   "podman-tui",
   "postgresql@14",
   "putty",
+  # gcloud's interpreter. mise's gcloud install script runs under the newest
+  # Python it supports and looks for python@3.14 by name; brew's python3 (3.15,
+  # pulled in by aerc/semgrep/…) is too new and /usr/bin/python3 (3.9) too old,
+  # so without this the mise backend fails on gcloud and aborts the whole sync.
+  # Brew sorts before Mise, so it lands first. Bump it with gcloud's support.
+  "python@3.14",
   "rbenv",
   "redis",
   "restic",
-  "rimz",
   "ripgrep-all",
   "ruby",
+  # Provides cargo for the cargo backend (metapac itself, tuicr, workmux).
+  # KEG-ONLY: the proxies land in /opt/homebrew/opt/rustup/bin, which nothing
+  # puts on PATH — the shells and `mise run metapac` add only ~/.cargo/bin. Link
+  # them there once per machine (they are rustup's multi-call binary, which
+  # dispatches on argv[0], so a same-named symlink behaves identically):
+  #   mkdir -p ~/.cargo/bin && ln -sfn /opt/homebrew/opt/rustup/bin/* ~/.cargo/bin/
+  #   rustup default stable
+  "rustup",
   "semgrep",
   "sesh",
-  "shopify-cli",
+  "shopify-cli", # tap: shopify/shopify (repos above)
   "silicon",
-  "slk",
+  "slk",         # tap: gammons/tap (repos above)
   "speedcrunch",
   "starship",
   "stow",
