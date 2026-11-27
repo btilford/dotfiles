@@ -697,6 +697,30 @@ bash and zsh are ordinary: `60-atuin` in each, numbered above `50-custom` becaus
 that is where `fzf --bash` / `fzf --zsh` bind Ctrl+R. nushell **is** supported by
 `atuin init nu` and is not wired up yet.
 
+## lig: a completion popup that wraps the shell
+
+lig (IDE-style completion popup, the `lig` package plus metapac) works by
+**re-running the shell inside its own PTY**. Three consequences:
+
+- **Its `pre` block is the first thing in each rc file** — `zsh/.zshrc`,
+  `bash/.bashrc`, `fish/config.fish`. Everything above it runs twice, once
+  outside lig and once inside. Its `post` block is the last thing.
+- **Both blocks stay in the rc files, never in a drop-in**, for the worktrunk
+  reason: they are what `lig doctor` / `lig uninstall` look for. **Never run
+  `lig install`** (Homebrew's caveat suggests it); it appends through the stow
+  symlinks into tracked source.
+- **It sees keys before the shell does**, so a lig binding beats any shell
+  binding. Its default Ctrl+R (lig's own history) would have shadowed atuin;
+  `history = false` in `lig/.config/lig/config.toml` hands it back, and leaves
+  atuin the single history.
+
+Each block resolves the binary at run time (PATH, then the brew path), so no
+absolute path is committed and a machine without lig skips both hooks. Apple's
+bash 3.2 is skipped too, since lig needs bash 4.4 or newer. `LIG_DISABLE=1`
+skips it for one shell. **nushell is not wired:** its hooks have to be written
+per machine into generated files, and nu refuses to start when a sourced file is
+missing.
+
 ## Alt+e edits the command line, in every shell
 
 fish binds Alt+e to `edit_command_buffer` as a **preset**, in every vi mode, so
@@ -725,7 +749,7 @@ Two things this depends on, neither of them local to these files:
 
 ## Structure
 
-- **Cross-platform**: `atuin`, `atuin-ai-server`, `bash`, `fish`, `zsh`, `nvim`, `tmux`, `git`, `starship`, `yazi`, `lazygit`, `helix`, `metapac`, `workmux`, `tuicr`, `continue`, `ghostty`, `gh`, `gh-dash`, `rex`
+- **Cross-platform**: `atuin`, `atuin-ai-server`, `bash`, `fish`, `zsh`, `nvim`, `tmux`, `git`, `starship`, `yazi`, `lazygit`, `helix`, `metapac`, `workmux`, `tuicr`, `continue`, `ghostty`, `gh`, `gh-dash`, `rex`, `lig`
 - **macOS-only**: `aerc`, `macos`
 - **Linux-only**: `hyprland`, `rofi`, `konsole`, `kmonad`, `brave-linux`, `xdg`
 - **Shared base**: `base`

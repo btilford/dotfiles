@@ -100,8 +100,8 @@ brew = { repos = [
   # tap: kevengoncalves/tap. IDE-style completion popup for every shell. The
   # package only installs the binary; NEVER run `lig install` — like
   # `wt config shell install` it appends to ~/.zshrc / ~/.bashrc / config.fish /
-  # config.nu, which are stow symlinks into this repo. It also takes Ctrl+R,
-  # which atuin owns: wire it with `keys.history` moved or `history = false`.
+  # config.nu, which are stow symlinks into this repo. The hooks are already in
+  # those rc files, and the `lig` stow package hands Ctrl+R back to atuin.
   "lig",
   "logcli",
   "lua",
