@@ -85,6 +85,10 @@ brew = { repos = [
   "gzip",
   "ijhttp",
   "imagemagick",
+  # The vault CLI behind dotfiles-secrets. local.env names the project and
+  # domain, but the Mac never declared the binary (Arch and WSL do), so every
+  # `dotfiles-secrets` call reported "missing binary" here.
+  "infisical",
   "iperf3",
   "joplin",
   "joplin-cli",
