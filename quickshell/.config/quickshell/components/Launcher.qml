@@ -7,7 +7,7 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 import "../config"
 
-// Multi-mode launcher (rofi parity): combi (open windows + apps + run fallback), drun, windows, run, files, emoji, glyphs, icons, wallpaper.
+// Multi-mode launcher (rofi parity): combi (open windows + apps + run fallback), drun, windows, clipboard, run, files, emoji, glyphs, icons, wallpaper.
 PanelWindow {
     id: root
     visible: false
@@ -27,12 +27,12 @@ PanelWindow {
         right: true
     }
 
-    property string mode: "combi" // combi | drun | windows | run | files | emoji | glyphs | icons | wallpaper
+    property string mode: "combi" // combi | drun | windows | clipboard | run | files | emoji | glyphs | icons | wallpaper
     property string query: ""
     property string folder: Quickshell.env("HOME")
     property var results: []
     // reactive effective mode (for the tab row/placeholder); mirrors effectiveMode()
-    readonly property string activeMode: query.startsWith(">") ? "run" : (query.startsWith("/") || query.startsWith("~")) ? "files" : query.startsWith(":") ? "emoji" : query.startsWith(";") ? "glyphs" : query.startsWith("#") ? "icons" : query.startsWith("!") ? "wallpaper" : query.startsWith("@") ? "windows" : mode
+    readonly property string activeMode: query.startsWith(">") ? "run" : (query.startsWith("/") || query.startsWith("~")) ? "files" : query.startsWith(":") ? "emoji" : query.startsWith(";") ? "glyphs" : query.startsWith("#") ? "icons" : query.startsWith("!") ? "wallpaper" : query.startsWith("@") ? "windows" : query.startsWith("%") ? "clipboard" : mode
 
     // The modes, in tab order, each with the query prefix that also selects it. One list drives
     // the tab row, Tab cycling, and the prefix stripping in selectMode() — they cannot drift.
@@ -51,6 +51,11 @@ PanelWindow {
         {
             name: "windows",
             chord: "@"
+        },
+        // clipborg history: Enter copies the entry back to the clipboard
+        {
+            name: "clipboard",
+            chord: "%"
         },
         {
             name: "run",
@@ -78,7 +83,7 @@ PanelWindow {
         }
     ]
     // every character that steers activeMode from the front of the query ("~" is files, as above)
-    readonly property string modePrefixes: ">/~:;#!@"
+    readonly property string modePrefixes: ">/~:;#!@%"
 
     // ---- lifecycle ----
     function open(m) {
@@ -90,6 +95,10 @@ PanelWindow {
         input.text = "";
         visible = true;
         windowProc.running = true; // async; refreshes again when the list lands
+        // history moves on between opens: never reuse the last answer. Both keys, or a reopen
+        // with the same query would read as "already pending" and never fetch.
+        root.clipFor = "\u0000";
+        root.clipPending = "\u0000";
         refresh();
         input.forceActiveFocus();
     }
@@ -157,6 +166,95 @@ PanelWindow {
             }
         }
     }
+    // ---- clipboard history (clipborg), through its CLI ----
+    // The CLI rather than clipborg's QML module: `list --json -q` is a full-text search that
+    // answers in ~15ms and `copy <id>` is the whole action, so the launcher needs nothing the
+    // module adds, and a machine without clipborg just gets an empty tab instead of a failed
+    // import. Same async shape as the fd search: debounced, keyed by query, a superseded run
+    // cannot overwrite a newer answer. Rows record no launcher history — clipborg keeps its own
+    // use count, and an entry id is no stable identity across prunes.
+    readonly property int clipLimit: 50
+    // clipborg is not on the daemon's PATH here: it is a cargo install plus a mise shim, and the
+    // session environment carries neither directory, so a bare "clipborg" silently found
+    // nothing and the tab stayed empty. Resolve it at run time: PATH first (which is also how
+    // the test rig's stub wins), then ~/.cargo/bin — the binary clipborg.service itself runs —
+    // then the mise shim. No absolute path is baked in.
+    //
+    // It also loads the same two env files clipborg.service does (EnvironmentFile= in the unit):
+    // clipborg expands ${VAR} in its config and refuses to load on an unset one, and this
+    // daemon's environment has neither local.env's values nor the session secrets cache. They
+    // are read the way systemd reads them — KEY=VALUE, the value LITERAL — never `.`-sourced:
+    // local.env legitimately holds values such as a regex with "(" that sh cannot parse.
+    // Comments, blank lines and invalid names are skipped; a missing file is skipped.
+    readonly property string clipborgWrapper: 'for e in "$XDG_RUNTIME_DIR/dotfiles/secrets.env" "$HOME/.config/dotfiles/local.env"; do ' +
+        '[ -r "$e" ] || continue; while IFS= read -r l || [ -n "$l" ]; do k=${l%%=*}; ' +
+        'case "$l" in ""|"#"*) continue ;; *=*) ;; *) continue ;; esac; ' +
+        'case "$k" in ""|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac; export "$k=${l#*=}"; done < "$e"; done; ' +
+        'c=$(command -v clipborg) || c="$HOME/.cargo/bin/clipborg"; [ -x "$c" ] || c="$HOME/.local/share/mise/shims/clipborg"; exec "$c" "$@"'
+    readonly property var clipborgCmd: ["sh", "-c", root.clipborgWrapper, "clipborg"]
+    property string clipPending: ""
+    property string clipFor: "\u0000"   // never equal to a real query, so the first open fetches
+    property var clipRows: []
+    Timer {
+        id: clipDebounce
+        interval: 120
+        onTriggered: {
+            const q = root.clipPending;
+            clipProc.running = false;
+            clipProc.forQuery = q;
+            const cmd = root.clipborgCmd.concat(["list", "--json", "--limit", String(root.clipLimit)]);
+            clipProc.command = q.length ? cmd.concat(["-q", q]) : cmd;
+            clipProc.running = true;
+        }
+    }
+    Process {
+        id: clipProc
+        property string forQuery: ""
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (clipProc.forQuery !== root.clipPending)
+                    return;
+                let all = [];
+                try {
+                    all = JSON.parse(this.text);
+                } catch (e) {
+                    all = [];
+                }
+                const rows = [];
+                for (const c of all) {
+                    const isImage = c.kind === "image" && c.image_path;
+                    const one = (c.preview || "").replace(/\s+/g, " ").trim();
+                    const de = c.app_class ? DesktopEntries.heuristicLookup(c.app_class) : null;
+                    rows.push({
+                        kind: "clip",
+                        label: isImage ? "image" + (c.image_mime ? "  ·  " + c.image_mime : "") : (one.length > 200 ? one.slice(0, 200) + "…" : one || "(empty)"),
+                        sub: (c.pin_mode && c.pin_mode !== "none" ? "\uf08d " : "") + (c.app_class || c.source || "") + "  ·  " + root.ago(c.last_used_at || c.created_at),
+                        icon: de && de.icon ? de.icon : "",
+                        preview: isImage ? c.image_path : "",
+                        clipId: c.id
+                    });
+                }
+                root.clipRows = rows;
+                root.clipFor = clipProc.forQuery;
+                if (root.visible)
+                    root.refresh();
+            }
+        }
+    }
+    // clipborg stamps are Unix seconds
+    function ago(sec) {
+        if (!sec)
+            return "";
+        const d = Math.max(0, Date.now() / 1000 - sec);
+        if (d < 60)
+            return "just now";
+        if (d < 3600)
+            return Math.floor(d / 60) + "m ago";
+        if (d < 86400)
+            return Math.floor(d / 3600) + "h ago";
+        return Math.floor(d / 86400) + "d ago";
+    }
+
     function windowRows(q) {
         const rows = [];
         for (const c of root.windowData) {
@@ -189,7 +287,7 @@ PanelWindow {
     // ---- effective query (strip mode prefix) ----
     function effectiveQuery() {
         let q = query;
-        if (q.startsWith(">") || q.startsWith("/") || q.startsWith("~") || q.startsWith(":") || q.startsWith(";") || q.startsWith("#") || q.startsWith("!") || q.startsWith("@"))
+        if (q.startsWith(">") || q.startsWith("/") || q.startsWith("~") || q.startsWith(":") || q.startsWith(";") || q.startsWith("#") || q.startsWith("!") || q.startsWith("@") || q.startsWith("%"))
             return q.slice(1).trim();
         return q.trim();
     }
@@ -208,6 +306,8 @@ PanelWindow {
             return "wallpaper";
         if (query.startsWith("@"))
             return "windows";
+        if (query.startsWith("%"))
+            return "clipboard";
         return mode;
     }
 
@@ -461,6 +561,17 @@ PanelWindow {
             out = out.concat(root.windowRows(q));
         else if (m === "combi" && q.length)
             out = root.windowRows(q).concat(out);
+
+        if (m === "clipboard") {
+            // the raw query, not the lowered one: clipborg's FTS does its own case folding
+            const cq = root.effectiveQuery();
+            if (cq !== root.clipFor && cq !== root.clipPending) {
+                root.clipPending = cq;
+                clipDebounce.restart();
+            }
+            if (cq === root.clipFor)
+                out = out.concat(root.clipRows);
+        }
 
         if (m === "run" || (m === "combi" && q.length)) {
             const runRows = [];
@@ -814,6 +925,8 @@ PanelWindow {
             return "file";
         if (m === "windows")
             return "window";
+        if (m === "clipboard")
+            return "clip";
         return m; // run | emoji | wallpaper
     }
 
@@ -836,6 +949,9 @@ PanelWindow {
             // The desktop-entry id, not the name: the name is localised and user-visible.
             LauncherStore.record("app", root.selectionKey(item), item.label);
             item.entry.execute();
+            close();
+        } else if (item.kind === "clip") {
+            Quickshell.execDetached(root.clipborgCmd.concat(["copy", String(item.clipId)]));
             close();
         } else if (item.kind === "window") {
             // not recorded: an address dies with the window, so it is no identity to rank by
@@ -1091,6 +1207,8 @@ PanelWindow {
                                     ? "Search icons  ·  Enter copies icon name"
                                     : root.activeMode === "windows"
                                         ? "Search open windows  ·  Enter focuses"
+                                    : root.activeMode === "clipboard"
+                                        ? "Search clipboard history  ·  Enter copies"
                                     : root.activeMode === "wallpaper"
                                         ? "Search wallpapers  ·  Enter applies"
                                         : "Search apps  ·  Tab switches mode"   // the prefixes are on the tabs now
@@ -1193,7 +1311,9 @@ PanelWindow {
                                 id: appIcon
                                 anchors.fill: parent
                                 visible: source != ""
-                                source: ((modelData.kind === "app" || modelData.kind === "window") && modelData.icon)
+                                source: (modelData.kind === "clip" && modelData.preview)
+                                    ? "file://" + modelData.preview
+                                    : ((modelData.kind === "app" || modelData.kind === "window" || modelData.kind === "clip") && modelData.icon)
                                     ? Quickshell.iconPath(modelData.icon, true)
                                     : modelData.kind === "icon"
                                         ? "file://" + modelData.path
@@ -1211,6 +1331,8 @@ PanelWindow {
                                 visible: !appIcon.visible
                                 text: (modelData.kind === "emoji" || modelData.kind === "glyph")
                                     ? modelData.char
+                                    : modelData.kind === "clip"
+                                    ? "\uf0ea" // clipboard
                                     : modelData.kind === "window"
                                     ? "" // window
                                     : modelData.kind === "run"
