@@ -1,3 +1,14 @@
+# >>> lig pre >>>
+# lig (terminal autocomplete) re-runs this shell inside its PTY, so this block
+# must stay FIRST — everything above it runs twice. It must also stay in this
+# file rather than a ~/.config/zshrc drop-in, like worktrunk below: `lig doctor`
+# and `lig uninstall` look for these markers here. Never run `lig install`: it
+# appends through this stow symlink. Skip both hooks when lig is absent. The
+# brew fallback is for a shell that has not set its PATH yet at this point.
+__lig_bin=$(command -v lig 2>/dev/null || { [[ -x /opt/homebrew/bin/lig ]] && echo /opt/homebrew/bin/lig; })
+[[ -n "$__lig_bin" ]] && eval "$("$__lig_bin" init zsh pre)"
+# <<< lig pre <<<
+
 # Load modular configuration
 for f in ~/.config/zshrc/*; do
     if [ ! -d "$f" ]; then
@@ -26,3 +37,9 @@ fi
 # worktrunk must stay in this file, not a ~/.config/zshrc drop-in: `wt config shell
 # install` reads only ~/.zshrc, so it appends this line again whenever it is absent.
 if command -v wt >/dev/null 2>&1; then eval "$(command wt config shell init zsh)"; fi
+
+# >>> lig post >>>
+# Last, after every plugin, prompt and key binding (see the pre block at the top).
+[[ -n "$__lig_bin" ]] && eval "$("$__lig_bin" init zsh post)"
+unset __lig_bin
+# <<< lig post <<<

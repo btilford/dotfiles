@@ -1,0 +1,12 @@
+# lig — IDE-style completion popup (https://github.com/KevenGoncalves/lig).
+# Only overrides live here; `lig config` prints every option with its default.
+# Shell wiring is in each rc file (zsh/.zshrc, bash/.bashrc, fish config.fish),
+# never via `lig install`, which would append to those stow symlinks.
+
+[behavior]
+# atuin owns history and Ctrl+R in every shell. lig's own history would be a
+# second, unsynced copy of every command, and it takes Ctrl+R (and Alt+R) by
+# default — from inside the PTY, so before the shell's atuin binding ever sees
+# the key. `false` keeps nothing and, per lig's README, leaves Ctrl+R to the
+# shell.
+history = false
