@@ -26,6 +26,20 @@ shift
 # Kill switch, matching the one `hk install` generates: HK=0 git commit ...
 [ "${HK:-1}" = "0" ] && exit 0
 
+# Stand down in a repo with no hk config. The hook is registered for EVERY repo
+# on the machine, and the `mise x` below resolves hk from the committed-to
+# repo's mise.toml — a repo without hk there gets `"hk" couldn't exec process`
+# and the commit fails, instead of the silent no-op this is documented as.
+# Names and order are hk's own search list; HK_FILE overrides it, so defer.
+if [ -z "${HK_FILE:-}" ]; then
+  top=$(git rev-parse --show-toplevel 2> /dev/null) || top=.
+  found=
+  for f in hk.local.pkl .config/hk.local.pkl hk.pkl .config/hk.pkl; do
+    [ -f "$top/$f" ] && found=1 && break
+  done
+  [ -n "$found" ] || exit 0
+fi
+
 # Tool dependencies come from the repo's own mise.toml: hk itself, plus the
 # linters the steps call (shfmt, stylua, taplo, yamllint, jq, betterleaks, nu
 # and the shell analyzer). A line here must not BEGIN with the analyzer's name
