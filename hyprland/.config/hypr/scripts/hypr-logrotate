@@ -7,83 +7,93 @@
 # blob` for DVI-I-1) grew to 13 GB, filled /run/user/$UID and held that much
 # RAM. Every program that writes runtime state then failed with ENOSPC.
 #
-# logrotate does not expand environment variables, and the path holds both the
-# UID and a per-instance signature, so the config is generated here at run time,
-# one stanza per instance directory that exists now.
+# Why this punches holes instead of running logrotate's copytruncate:
 #
-#   - copytruncate: Hyprland keeps the fd open, so a rename would leave it
-#     writing into the rotated file.
-#   - size: rotate on size only. A time-based rotation is pointless for a file
-#     that lives only as long as the session.
-#   - rotate 1 + compress + olddir on disk: keep ONE compressed copy per
-#     instance under $XDG_STATE_HOME, never in the tmpfs. A spam log compresses
-#     to almost nothing, and the copy is what you read after a crash.
+#   Hyprland opens the log WITHOUT O_APPEND (fdinfo flags 02100001 =
+#   O_WRONLY|O_LARGEFILE|O_CLOEXEC). After a truncate its next write lands at
+#   its old offset, so the file goes sparse and st_size never drops again.
+#   logrotate's `size` then fires on every tick, and each copytruncate reads
+#   and gzips every hole: a 4 GiB sparse log cost 5 s of CPU per run and kept a
+#   .gz of NULs. The cost grew with the total bytes ever written.
+#
+# So, per log:
+#   1. Measure ALLOCATED bytes (st_blocks * 512), which is the RAM the file
+#      holds. st_size is meaningless once the file is sparse.
+#   2. Below the cap: do nothing.
+#   3. Over the cap: gzip the bytes written since the previous pass — the range
+#      [offset, st_size), with the offset recorded per instance — into ONE
+#      archive under $XDG_STATE_HOME on disk, then `fallocate --punch-hole`
+#      that range. The holes free the tmpfs pages in place.
+#
+# Nothing truncates the file and nothing moves the writer's offset, so it is
+# correct whether the writer has O_APPEND or not. Each pass reads only the new
+# data, never the holes, so its cost does not grow with the log's history.
 #
 # Env overrides, for testing against a fake runtime dir:
 #   XDG_RUNTIME_DIR, XDG_STATE_HOME   where to look / where state lives
-#   HYPR_LOG_MAX_SIZE                 logrotate size, default 50M
+#   HYPR_LOG_MAX_SIZE                 cap on allocated bytes, default 50M (IEC)
 #   HYPR_LOG_KEEP_DAYS                prune copies of dead instances, default 7
 set -euo pipefail
 
-runtime=${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set}
-state=${XDG_STATE_HOME:-$HOME/.local/state}
-max_size=${HYPR_LOG_MAX_SIZE:-50M}
-keep_days=${HYPR_LOG_KEEP_DAYS:-7}
-
-statefile=$state/logrotate/hyprland.state
-archive=$state/hypr/logs
-
-command -v logrotate > /dev/null 2>&1 || {
-  echo "hypr-logrotate: logrotate is not on PATH (metapac desktop-arch declares it)" >&2
+die() {
+  echo "hypr-logrotate: $*" >&2
   exit 1
 }
 
-shopt -s nullglob
-logs=("$runtime"/hypr/*/hyprland.log)
-shopt -u nullglob
+runtime=${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set}
+state=${XDG_STATE_HOME:-$HOME/.local/state}
+keep_days=${HYPR_LOG_KEEP_DAYS:-7}
+archive=$state/hypr/logs
 
-mkdir -p "$state/logrotate" "$archive"
+[[ $keep_days =~ ^[0-9]+$ ]] || die "HYPR_LOG_KEEP_DAYS must be a whole number of days, got: $keep_days"
+max_bytes=$(numfmt --from=iec "${HYPR_LOG_MAX_SIZE:-50M}") ||
+  die "HYPR_LOG_MAX_SIZE is not a size: ${HYPR_LOG_MAX_SIZE:-}"
+for bin in fallocate gzip; do
+  command -v "$bin" > /dev/null 2>&1 || die "$bin is not on PATH"
+done
 
-# Copies from instances that ended long ago. Each instance gets its own olddir
-# (every log is named hyprland.log, so a shared dir would collide), which makes
-# a dir per session — prune them by age rather than let them pile up. A dir
-# whose instance still has a runtime dir is live and is never pruned.
+mkdir -p "$archive"
+
+# Copies from instances that ended long ago. Each instance gets its own dir
+# (every log is named hyprland.log, so a shared dir would collide) — prune them
+# by age rather than let them pile up. A dir whose instance still has a runtime
+# dir is live and is never pruned. find includes $dir itself, so an empty dir
+# is judged by its own mtime. If find fails, keep the dir: an error is not age.
 for dir in "$archive"/*/; do
   dir=${dir%/}
   [[ -d $dir && ! -e $runtime/hypr/${dir##*/} ]] || continue
-  # find includes $dir itself, so an empty dir is judged by its own mtime.
-  [[ -n $(find "$dir" -newermt "-$keep_days days" -print -quit) ]] || rm -rf -- "$dir"
-done
-
-if ((${#logs[@]} == 0)); then
-  exit 0
-fi
-
-conf=$(mktemp "${TMPDIR:-/tmp}/hypr-logrotate.XXXXXX")
-trap 'rm -f -- "$conf"' EXIT
-
-for log in "${logs[@]}"; do
-  sig=$(basename "$(dirname "$log")")
-  olddir=$archive/$sig
-  # logrotate reads olddir's argument literally — quotes become part of the
-  # path — so a path with whitespace cannot be expressed. XDG defaults never
-  # contain any; refuse rather than write a stanza that rotates nowhere.
-  if [[ $olddir =~ [[:space:]] ]]; then
-    echo "hypr-logrotate: whitespace in archive path, cannot rotate: $olddir" >&2
-    exit 1
+  if recent=$(find "$dir" -newermt "-$keep_days days" -print -quit); then
+    [[ -n $recent ]] || rm -rf -- "$dir"
+  else
+    echo "hypr-logrotate: find failed on $dir, not pruning it" >&2
   fi
-  mkdir -p "$olddir"
-  cat >> "$conf" << EOF
-"$log" {
-  size $max_size
-  copytruncate
-  rotate 1
-  compress
-  missingok
-  notifempty
-  olddir $olddir
-}
-EOF
 done
 
-logrotate --state "$statefile" "$conf"
+shopt -s nullglob
+for log in "$runtime"/hypr/*/hyprland.log; do
+  [[ -f $log ]] || continue
+  read -r size blocks < <(stat -c '%s %b' -- "$log")
+  # st_blocks is always in 512-byte units on Linux, whatever %B reports.
+  ((blocks * 512 > max_bytes)) || continue
+
+  sig=$(basename "$(dirname "$log")")
+  dir=$archive/$sig
+  mkdir -p "$dir"
+  offset=0
+  [[ -r $dir/offset ]] && read -r offset < "$dir/offset"
+  [[ $offset =~ ^[0-9]+$ ]] || offset=0
+  # Smaller than the recorded offset = someone truncated it. Start over.
+  ((offset <= size)) || offset=0
+
+  # Bytes [offset, size): tail seeks on a regular file, head bounds the read to
+  # the size measured above, so bytes written meanwhile stay for the next pass.
+  tail -c +$((offset + 1)) -- "$log" | head -c $((size - offset)) |
+    gzip -c > "$dir/hyprland.log.1.gz.tmp"
+  mv -f -- "$dir/hyprland.log.1.gz.tmp" "$dir/hyprland.log.1.gz"
+
+  # Punch [0, size): the part before offset is a hole already, which is a
+  # no-op. Anything past size was written after the stat and is kept.
+  fallocate --punch-hole --offset 0 --length "$size" -- "$log"
+  echo "$size" > "$dir/offset"
+  echo "hypr-logrotate: $log: archived $((size - offset)) bytes, was holding $((blocks * 512)) allocated bytes"
+done

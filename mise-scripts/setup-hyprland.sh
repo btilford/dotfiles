@@ -31,18 +31,26 @@ die() {
 
 [[ $(uname -s) == Linux ]] || die "Linux only (Hyprland)"
 
-# 1. logrotate. Installing needs the user's own pacman/paru, so only report.
-command -v logrotate > /dev/null 2>&1 ||
-  die "logrotate not installed — declared in metapac desktop-arch: mise run metapac -- sync"
+# 1. Tools the script needs (util-linux, gzip, coreutils). Report only.
+for bin in fallocate gzip numfmt; do
+  command -v "$bin" > /dev/null 2>&1 || die "$bin not installed"
+done
 
 # 2. Link the package files, the way stow would, where nothing exists yet.
+#    Paths are relative to $config — the same base as the .wants link below.
 link() {
   local rel=$1 src dst
-  src=$pkg/$rel
-  dst=$HOME/$rel
+  src=$pkg/.config/$rel
+  dst=$config/$rel
   [[ -e $src ]] || die "missing from the package: $src"
-  if [[ -L $dst && $(readlink -f "$dst") == "$(readlink -f "$src")" ]]; then
-    return 0
+  if [[ $(readlink -f "$dst") == "$(readlink -f "$src")" ]]; then
+    [[ -L $dst ]] && return 0
+    # Resolves to the repo file but is not itself a link: a parent directory is
+    # a folded stow link. Moving or deleting $dst would delete the file OUT OF
+    # THE REPO (the 2026-08-12 failure in CLAUDE.md). Unfold instead.
+    die "FOLDED: $dst is the repo file through a directory link. Repair with:
+  stow -R --no-folding -t ~ hyprland     (from $repo)
+Do not move or delete $dst — that deletes it from the repo."
   fi
   if [[ -e $dst || -L $dst ]]; then
     die "$dst exists and is not a link to $src — move it aside, then re-run"
@@ -51,9 +59,9 @@ link() {
   ln -s "$(realpath --relative-to="$(dirname "$dst")" "$src")" "$dst"
   say "linked $dst"
 }
-link .config/hypr/scripts/hypr-logrotate
-link .config/systemd/user/hypr-logrotate.service
-link .config/systemd/user/$timer
+link hypr/scripts/hypr-logrotate
+link systemd/user/hypr-logrotate.service
+link systemd/user/$timer
 
 # 3. Enable: hand-made .wants link (see header), then start the timer.
 mkdir -p "$units/timers.target.wants"

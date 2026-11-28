@@ -49,17 +49,22 @@ grew to 13 GB, filled `/run/user/$UID`, and held 13 GB of RAM. Every program
 that writes runtime state then failed with `no space left on device`.
 
 `hypr-logrotate.timer` runs `~/.config/hypr/scripts/hypr-logrotate` every 2
-minutes. The script generates a logrotate config at run time, because
-logrotate does not expand environment variables. The path holds the UID and a
-per-instance signature.
+minutes. The script does not use logrotate's `copytruncate`. Hyprland opens
+the log without `O_APPEND`, so after a truncate its next write lands at its old
+offset. The file becomes sparse, and its apparent size never drops again. A
+size check then fires on every run, and each copy reads and compresses every
+hole.
+
+The script releases the RAM in place with `fallocate --punch-hole`. It never
+truncates the file and never moves the offset of the writer.
 
 | Setting | Value | Reason |
 | ------- | ----- | ------ |
-| Trigger | `size 50M` | The log lives only as long as the session, so time-based rotation has no use. |
-| Method | `copytruncate` | Hyprland keeps the file descriptor open. A rename leaves it writing into the old file. |
-| Kept | `rotate 1`, `compress` | One compressed copy per instance, in `$XDG_STATE_HOME/hypr/logs/<signature>/` on disk, never in the tmpfs. |
+| Trigger | 50M allocated bytes (`st_blocks`) | Allocated bytes are the RAM that the file holds. The apparent size has no meaning in a sparse file. |
+| Method | copy the new range, then `fallocate --punch-hole` | Each run reads only the bytes written since the previous run, so its cost does not grow with the history of the log. |
+| Kept | one `hyprland.log.1.gz` per instance | It holds the text of the last archived range. It is in `$XDG_STATE_HOME/hypr/logs/<signature>/` on disk, never in the tmpfs. |
 | Pruned | 7 days | Archive directories of instances that no longer run. |
-| State | `$XDG_STATE_HOME/logrotate/hyprland.state` | |
+| State | `$XDG_STATE_HOME/hypr/logs/<signature>/offset` | The end of the range that the previous run archived. |
 | Interval | every 2 minutes | The incident rate was at least 75 KB/s. At ten times that rate, the log overshoots the cap by less than 100 MB. |
 
 The service has `ConditionPathExistsGlob=%t/hypr/*/hyprland.log`. When
@@ -77,9 +82,12 @@ mise run setup:hyprland
 
 The task is idempotent. It does these steps:
 
-1. It makes sure that `logrotate` is installed (metapac `desktop-arch`).
+1. It makes sure that `fallocate`, `gzip` and `numfmt` are installed.
 2. It links the script and the two units one by one. It does not restow the
-   package, because `stow -R hyprland` aborts on `lua/colors.lua`.
+   package, because `stow -R hyprland` aborts on `lua/colors.lua`. If a
+   parent directory is a folded stow link, the task stops and prints the
+   `stow -R --no-folding` repair. Do not move the file: that deletes it from
+   the repo.
 3. It links `timers.target.wants/hypr-logrotate.timer` by hand, then starts
    the timer. Do not use `systemctl --user enable`/`disable` on a stowed
    unit. `disable` deletes the stow symlink.
