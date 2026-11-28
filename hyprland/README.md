@@ -38,7 +38,67 @@ Stow-managed Hyprland configuration for a multi-monitor AMD desktop with Nvidia/
 cd ~/dotfiles
 stow --no-folding hyprland
 stow --no-folding wallust
+mise run setup:hyprland   # starts hypr-logrotate.timer — see below
 ```
+
+## Log Rotation (`hypr-logrotate.timer`)
+
+Hyprland writes `$XDG_RUNTIME_DIR/hypr/<instance-signature>/hyprland.log` and
+never rotates it. That directory is a RAM-backed tmpfs. On 2026-11-27 the log
+grew to 13 GB, filled `/run/user/$UID`, and held 13 GB of RAM. Every program
+that writes runtime state then failed with `no space left on device`.
+
+`hypr-logrotate.timer` runs `~/.config/hypr/scripts/hypr-logrotate` every 2
+minutes. The script generates a logrotate config at run time, because
+logrotate does not expand environment variables. The path holds the UID and a
+per-instance signature.
+
+| Setting | Value | Reason |
+| ------- | ----- | ------ |
+| Trigger | `size 50M` | The log lives only as long as the session, so time-based rotation has no use. |
+| Method | `copytruncate` | Hyprland keeps the file descriptor open. A rename leaves it writing into the old file. |
+| Kept | `rotate 1`, `compress` | One compressed copy per instance, in `$XDG_STATE_HOME/hypr/logs/<signature>/` on disk, never in the tmpfs. |
+| Pruned | 7 days | Archive directories of instances that no longer run. |
+| State | `$XDG_STATE_HOME/logrotate/hyprland.state` | |
+| Interval | every 2 minutes | The incident rate was at least 75 KB/s. At ten times that rate, the log overshoots the cap by less than 100 MB. |
+
+The service has `ConditionPathExistsGlob=%t/hypr/*/hyprland.log`. When
+Hyprland does not run, systemd skips the service and logs no failure.
+
+### Install
+
+Run the task from the primary checkout. The links point at the checkout that
+runs it.
+
+```bash
+cd ~/dotfiles
+mise run setup:hyprland
+```
+
+The task is idempotent. It does these steps:
+
+1. It makes sure that `logrotate` is installed (metapac `desktop-arch`).
+2. It links the script and the two units one by one. It does not restow the
+   package, because `stow -R hyprland` aborts on `lua/colors.lua`.
+3. It links `timers.target.wants/hypr-logrotate.timer` by hand, then starts
+   the timer. Do not use `systemctl --user enable`/`disable` on a stowed
+   unit. `disable` deletes the stow symlink.
+
+Check it with `systemctl --user list-timers hypr-logrotate.timer`.
+
+To test the script against a fake runtime dir, override the environment:
+
+```bash
+XDG_RUNTIME_DIR=$PWD/fake/run XDG_STATE_HOME=$PWD/fake/state \
+  hyprland/.config/hypr/scripts/hypr-logrotate
+```
+
+### Root cause of the 2026-11-27 incident
+
+Hyprland's aquamarine backend logged
+`atomic drm: failed to create a damage blob` and
+`drm: Disabling output DVI-I-1` in a loop. The rotation caps the damage. It
+does not fix the DRM error, and the monitor config is unchanged.
 
 ## Structure
 

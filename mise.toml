@@ -165,6 +165,15 @@ description = "Install greetd + ReGreet (Hyprland greeter) into /etc/greetd (per
 # after editing it or monitors.local.lua. Keeps SDDM unless passed -- --enable.
 run = "./mise-scripts/setup-greeter.sh"
 
+[tasks."setup:hyprland"]
+description = "Link + start hypr-logrotate.timer, which caps Hyprland's tmpfs log (per machine, idempotent)"
+# hyprland.log lives in $XDG_RUNTIME_DIR (RAM) and is never rotated; a DRM error
+# loop grew it to 13 GB on 2026-11-27. Links the three files by hand rather than
+# restowing (colors.lua conflicts) and wires .wants by hand rather than
+# `systemctl enable` — the script header says why. Run from ~/dotfiles: the
+# links point at whichever checkout runs it.
+run = "./mise-scripts/setup-hyprland.sh"
+
 [tasks."setup:git-spice"]
 description = "Per-machine git-spice bootstrap: template, forge URL, auth, hooks (idempotent)"
 # Supersedes setup:git-template for a fresh machine — it runs that step itself and

@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# hypr-logrotate — cap Hyprland's runtime log (run by hypr-logrotate.timer).
+#
+# Hyprland writes $XDG_RUNTIME_DIR/hypr/<instance-signature>/hyprland.log and
+# never rotates it. The runtime dir is a RAM-backed tmpfs, so a log that spams
+# (2026-11-27: aquamarine looping on `atomic drm: failed to create a damage
+# blob` for DVI-I-1) grew to 13 GB, filled /run/user/$UID and held that much
+# RAM. Every program that writes runtime state then failed with ENOSPC.
+#
+# logrotate does not expand environment variables, and the path holds both the
+# UID and a per-instance signature, so the config is generated here at run time,
+# one stanza per instance directory that exists now.
+#
+#   - copytruncate: Hyprland keeps the fd open, so a rename would leave it
+#     writing into the rotated file.
+#   - size: rotate on size only. A time-based rotation is pointless for a file
+#     that lives only as long as the session.
+#   - rotate 1 + compress + olddir on disk: keep ONE compressed copy per
+#     instance under $XDG_STATE_HOME, never in the tmpfs. A spam log compresses
+#     to almost nothing, and the copy is what you read after a crash.
+#
+# Env overrides, for testing against a fake runtime dir:
+#   XDG_RUNTIME_DIR, XDG_STATE_HOME   where to look / where state lives
+#   HYPR_LOG_MAX_SIZE                 logrotate size, default 50M
+#   HYPR_LOG_KEEP_DAYS                prune copies of dead instances, default 7
+set -euo pipefail
+
+runtime=${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set}
+state=${XDG_STATE_HOME:-$HOME/.local/state}
+max_size=${HYPR_LOG_MAX_SIZE:-50M}
+keep_days=${HYPR_LOG_KEEP_DAYS:-7}
+
+statefile=$state/logrotate/hyprland.state
+archive=$state/hypr/logs
+
+command -v logrotate > /dev/null 2>&1 || {
+  echo "hypr-logrotate: logrotate is not on PATH (metapac desktop-arch declares it)" >&2
+  exit 1
+}
+
+shopt -s nullglob
+logs=("$runtime"/hypr/*/hyprland.log)
+shopt -u nullglob
+
+mkdir -p "$state/logrotate" "$archive"
+
+# Copies from instances that ended long ago. Each instance gets its own olddir
+# (every log is named hyprland.log, so a shared dir would collide), which makes
+# a dir per session — prune them by age rather than let them pile up. A dir
+# whose instance still has a runtime dir is live and is never pruned.
+for dir in "$archive"/*/; do
+  dir=${dir%/}
+  [[ -d $dir && ! -e $runtime/hypr/${dir##*/} ]] || continue
+  # find includes $dir itself, so an empty dir is judged by its own mtime.
+  [[ -n $(find "$dir" -newermt "-$keep_days days" -print -quit) ]] || rm -rf -- "$dir"
+done
+
+if ((${#logs[@]} == 0)); then
+  exit 0
+fi
+
+conf=$(mktemp "${TMPDIR:-/tmp}/hypr-logrotate.XXXXXX")
+trap 'rm -f -- "$conf"' EXIT
+
+for log in "${logs[@]}"; do
+  sig=$(basename "$(dirname "$log")")
+  olddir=$archive/$sig
+  # logrotate reads olddir's argument literally — quotes become part of the
+  # path — so a path with whitespace cannot be expressed. XDG defaults never
+  # contain any; refuse rather than write a stanza that rotates nowhere.
+  if [[ $olddir =~ [[:space:]] ]]; then
+    echo "hypr-logrotate: whitespace in archive path, cannot rotate: $olddir" >&2
+    exit 1
+  fi
+  mkdir -p "$olddir"
+  cat >> "$conf" << EOF
+"$log" {
+  size $max_size
+  copytruncate
+  rotate 1
+  compress
+  missingok
+  notifempty
+  olddir $olddir
+}
+EOF
+done
+
+logrotate --state "$statefile" "$conf"
