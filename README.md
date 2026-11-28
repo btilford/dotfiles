@@ -105,6 +105,8 @@ script that is history rather than an installer.
 
 [`mise-scripts/`](mise-scripts/README.md) — task scripts.
 [`docs/`](docs/README.md) — images the READMEs embed.
+[`sshd/`](sshd/README.md) — key-only sshd drop-in, copied into `/etc` by
+`mise run setup:sshd` (stow only targets `$HOME`).
 [`server-hooks/`](server-hooks/README.md) — a GitLab `pre-receive` secret gate,
 installed on the server, not on this machine.
 `build/` — gitignored capture scratch.

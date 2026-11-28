@@ -14,6 +14,7 @@ like config that gets stowed.
 | `gen-local-env.sh` | `mise run setup:local-env` | build `~/.config/dotfiles/local.env` from the manifest |
 | `freeze-generated.sh` | `mise run setup:frozen` | apply (or `--check`) the `skip-worktree` bits in `.stow-frozen` |
 | `setup-git-spice.sh` | `mise run setup:git-spice` | git template, forge URL, auth, hook retrofit |
+| `setup-sshd.sh` | `mise run setup:sshd` | key-only inbound SSH (macOS, Linux, WSL) from `sshd/` into `/etc` |
 | `no-local-values.sh` | `mise run lint:private` | block private values, patterns and identifiers |
 | `config-secret-refs.py` | `mise run lint:mcp-config`, `audit:mcp-config` | credential-shaped config values must be references, not literals |
 | `shell-files.sh` | — | the **sole** shellcheck file selector |

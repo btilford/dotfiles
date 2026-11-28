@@ -186,6 +186,15 @@ description = "Link + start hypr-log-cap.timer, which caps Hyprland's tmpfs log 
 # links point at whichever checkout runs it.
 run = "./mise-scripts/setup-hyprland.sh"
 
+[tasks."setup:sshd"]
+description = "Key-only inbound SSH on macOS/Linux/WSL: install sshd drop-in into /etc (per machine, sudo)"
+# stow only targets $HOME, so sshd/etc/ssh/sshd_config.d is copied, not linked —
+# re-run after editing it. Refuses while ~/.ssh/authorized_keys is empty (lockout
+# guard). Leaves sshd on/off as found unless passed -- --enable; -- --dry-run
+# shows the plan without sudo.
+raw = true
+run = "./mise-scripts/setup-sshd.sh"
+
 [tasks."setup:git-spice"]
 description = "Per-machine git-spice bootstrap: template, forge URL, auth, hooks (idempotent)"
 # Supersedes setup:git-template for a fresh machine — it runs that step itself and
