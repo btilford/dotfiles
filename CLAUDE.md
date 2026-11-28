@@ -971,7 +971,7 @@ need interactive auth:
 
 ```bash
 gh extension install dlvhdr/gh-dash        # gh-dash (no package backend)
-mkdir -p ~/.cargo/bin && ln -sfn /opt/homebrew/opt/rustup/bin/* ~/.cargo/bin/ && rustup default stable  # macOS: brew rustup is keg-only
+mise run setup:rust                        # BEFORE the first metapac sync: links brew rustup (keg-only) on macOS, sets a default toolchain
 git diff --stat                            # macOS, after the first metapac sync: the GCM cask writes ~/.gitconfig (see git/CLAUDE.md)
 mise run hooks                             # hk -> .git/hooks, PER CLONE (fallback)
 mise run setup:frozen                      # skip-worktree bits, PER CLONE (.stow-frozen)

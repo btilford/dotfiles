@@ -81,6 +81,15 @@ brew = { repos = [
   "go",
   "grep",
   "grpcurl",
+  # GStreamer, with every plugin set. Links into Rust media crates (clipborg's
+  # GUI player via gstreamer-rs) and backs gst-launch-1.0 / gst-inspect-1.0.
+  # ONE formula: homebrew-core folded gst-plugins-{base,good,bad,ugly,rs},
+  # gst-libav, gst-devtools, gst-editing-services, gst-python and
+  # gst-rtsp-server into `gstreamer` (they survive only as `oldnames`). Do not
+  # declare any of those names: they install this same formula, never match
+  # what metapac reads back, and so show up in `metapac unmanaged` like the old
+  # tap-prefixed aerospace token did.
+  "gstreamer",
   "grype",
   "gzip",
   "ijhttp",
@@ -141,6 +150,12 @@ brew = { repos = [
   #   gpgconf --kill gpg-agent
   "pinentry-mac",
   "pipx",
+  # pkg-config (brew's is the pkgconf implementation). Every *-sys crate that
+  # links a system library through the `pkg-config` crate needs it: gstreamer-sys
+  # above, and the same for openssl-sys or libsqlite3-sys against brew libs.
+  # Already present as a dependency of other formulae, so it never showed up in
+  # `metapac unmanaged` — declared so builds don't hinge on what else is installed.
+  "pkgconf",
   "podman",
   "podman-compose",
   "podman-desktop",
@@ -159,12 +174,13 @@ brew = { repos = [
   "ripgrep-all",
   "ruby",
   # Provides cargo for the cargo backend (metapac itself, tuicr, workmux).
+  # rustup owns Rust on every host, not mise — see `mise run setup:rust`.
   # KEG-ONLY: the proxies land in /opt/homebrew/opt/rustup/bin, which nothing
-  # puts on PATH — the shells and `mise run metapac` add only ~/.cargo/bin. Link
-  # them there once per machine (they are rustup's multi-call binary, which
-  # dispatches on argv[0], so a same-named symlink behaves identically):
-  #   mkdir -p ~/.cargo/bin && ln -sfn /opt/homebrew/opt/rustup/bin/* ~/.cargo/bin/
-  #   rustup default stable
+  # puts on PATH — the shells and `mise run metapac` add only ~/.cargo/bin.
+  # `mise run setup:rust` links them there and sets the default toolchain; run it
+  # once per machine, BEFORE the first `mise run metapac -- sync`: Brew sorts
+  # before Cargo, so a fresh sync installs rustup and then dies in the cargo
+  # backend on a cargo that is neither on PATH nor has a toolchain.
   "rustup",
   "semgrep",
   "sesh",
