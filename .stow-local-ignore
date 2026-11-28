@@ -1,9 +1,19 @@
+# ADVISORY ONLY — stow never reads this file.
+#
+# stow reads .stow-local-ignore from inside a PACKAGE, never from the stow
+# directory (verified on stow 2.4.1), so nothing here excludes anything by
+# itself. It lists files that must never reach $HOME, and `mise run status`
+# reports any of them that stow links anyway as a "root-rule leak". The fix for a
+# leak is the package's own .stow-local-ignore — which REPLACES stow's built-in
+# list, so it must repeat README.* (see git/.stow-local-ignore).
+#
+# Only list files whose presence in $HOME is actually wrong. Nested READMEs and
+# .gitkeep markers used to be here; they reach $HOME harmlessly, and a warning on
+# every status run teaches people to ignore the one that matters.
 history.txt
 nushell/.config/nushell/history.txt
 nvim/.config/nvim/lazy-lock.json
 \.gitignore
-\.gitkeep
-README.*
 CLAUDE\.md
 
 

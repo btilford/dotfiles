@@ -117,7 +117,11 @@ if ! command -v metapac > /dev/null 2>&1; then
   echo "install it: cargo install metapac   (macOS: no brew formula; Arch: AUR metapac)" >&2
   exit 127
 fi
-FORCE_COLOR=0 metapac --hostname "$("$key_bin")" "$@"
+# HOMEBREW_NO_ASK: Homebrew 7 asks before every install by default, and the brew
+# backend runs one `brew install` per package without passing --yes, so a sync
+# stopped for confirmation once per formula. metapac's own prompt (skip it with
+# `-- sync --no-confirm`) already listed everything it is about to install.
+HOMEBREW_NO_ASK=1 FORCE_COLOR=0 metapac --hostname "$("$key_bin")" "$@"
 """
 
 [tasks."setup:local-env"]

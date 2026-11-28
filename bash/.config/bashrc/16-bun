@@ -23,6 +23,6 @@ fi
 # it for this subprocess tree without touching the interactive shell's PATH.
 if command -v metapac >/dev/null 2>&1; then
     metapac() {
-    PATH="/usr/bin:$PATH" FORCE_COLOR=0 command metapac --hostname "$(metapac-hostname-key)" "$@"
+    PATH="/usr/bin:$PATH" FORCE_COLOR=0 HOMEBREW_NO_ASK=1 command metapac --hostname "$(metapac-hostname-key)" "$@"
   }
 fi

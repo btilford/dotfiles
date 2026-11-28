@@ -129,17 +129,14 @@ Then stow `commands` + `metapac`, open a new shell, and run `metapac sync`.
   Error: 0: command failed: "brew install kotlin-lsp"
   ```
 
-  Four declared packages come from taps: `kotlin-lsp` (jetbrains/utils),
-  `shopify-cli` (shopify/shopify), `slk` (gammons/tap), `rimz` (rimio-ai/rimz).
+  The fix is the group's `repos` list, not a hand-run `brew trust`: metapac taps
+  and trusts each listed repo before installing. Two shared packages need one
+  (`shopify-cli` → shopify/shopify, `slk` → gammons/tap) and the personal Mac
+  adds nikitabobko/tap for AeroSpace. `kotlin-lsp` is in homebrew-cask now —
+  do **not** list jetbrains/utils, or the bare token resolves to that tap's
+  formula again and fails exactly as above.
 
-  ```sh
-  brew trust jetbrains/utils shopify/shopify gammons/tap rimio-ai/rimz
-  ```
-
-  Trust is machine state, not repo state — it cannot be committed, so this is a
-  per-machine bootstrap step like the config-dir bridge above. `brew trust
-  --formula <tap>/<name>` is the narrower form if you would rather not trust
-  everything a tap ships later. Do **not** set `HOMEBREW_NO_REQUIRE_TAP_TRUST=1`
+  Do **not** set `HOMEBREW_NO_REQUIRE_TAP_TRUST=1`
   to make it go away: that disables the check for every tap on the machine.
 
 - **`metapac clean` uninstalls everything not declared.** Always read its

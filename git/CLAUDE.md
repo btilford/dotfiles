@@ -54,6 +54,15 @@ Git Credential Manager stores its configuration by operating system (macOS Keych
 
 GCM belongs in `~/.gitconfig.local`, which is never stowed. `.gitconfig` includes this file last so it can override any shared config.
 
+**The GCM cask writes into this repo on install.** Its install step runs
+`git-credential-manager configure`, which edits `~/.gitconfig` — a stow symlink
+to `git/.gitconfig` — appending `[credential] helper =` / `helper = <gcm>` and a
+`dev.azure.com` block to tracked source. That empty `helper =` lands *after*
+`core.gitconfig`'s `https://github.com` entry in read order, so it also resets
+the gh helper and sends GitHub through GCM. Observed 2026-11-26 on a fresh Mac
+during the first `metapac sync`. Revert it (`git checkout -- git/.gitconfig`)
+and keep any GCM config in `~/.gitconfig.local`; never commit it.
+
 The empty `helper =` line is load-bearing on Git ≥ 2.38. It resets any previously-accumulated helpers (including `osxkeychain` from Xcode's system gitconfig) so GCM is the sole fallback for unmatched hosts.
 
 ### macOS setup (`~/.gitconfig.local`)

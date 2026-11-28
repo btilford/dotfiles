@@ -800,5 +800,5 @@ use ($nu.default-config-dir | path join mise.nu)
 # it for this subprocess tree without touching the interactive shell's PATH.
 def --wrapped metapac [...args] {
     let key = (^metapac-hostname-key | str trim)
-    with-env {FORCE_COLOR: "0", PATH: ($env.PATH | prepend "/usr/bin")} { ^metapac --hostname $key ...$args }
+    with-env {FORCE_COLOR: "0", HOMEBREW_NO_ASK: "1", PATH: ($env.PATH | prepend "/usr/bin")} { ^metapac --hostname $key ...$args }
 }

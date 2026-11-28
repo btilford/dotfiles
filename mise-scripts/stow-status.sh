@@ -42,10 +42,9 @@
 # Two exclusions, neither counted, because counting them makes a correct package
 # look broken:
 #
-#   - .stow-local-ignore, read from BOTH the repo root and the package itself.
-#     stow reads the per-package file only; this script used to read only the
-#     root one, so every package-level exclusion (fish_variables, gh's hosts.yml,
-#     the wallust outputs) was reported as a conflict forever.
+#   - whatever stow itself ignores: the package's own .stow-local-ignore, else
+#     ~/.stow-global-ignore, else stow's built-in list. Exactly that, and no
+#     more — see load_ignores for the two ways this was wrong before.
 #   - anything git ignores, e.g. pi-agent's machine-provisioned models.json. It
 #     is not repo content, so it cannot be "unstowed".
 
@@ -93,25 +92,59 @@ done
 # basename and against the package-relative path; do both, or entries like
 # `nushell/.config/nushell/history.txt` never match.
 #
-# BOTH files are read. stow itself only reads the package's own copy, so the
-# per-package file is the authoritative one and the root file is this repo's
-# convention for rules that apply everywhere.
+# This models stow's own precedence (verified on stow 2.4.1), because a status
+# that disagrees with stow is worse than none:
+#
+#   1. the package's .stow-local-ignore, if it exists — and it REPLACES stow's
+#      built-in list rather than adding to it, so README.* stops being ignored;
+#   2. else ~/.stow-global-ignore;
+#   3. else stow's built-in list (below).
+#
+# The repo-ROOT .stow-local-ignore is not on that list: stow never reads it. This
+# script used to treat it as a repo-wide convention, so a file it named was
+# reported as correctly excluded while stow linked it anyway — which is how
+# ~/CLAUDE.md went to git/CLAUDE.md unnoticed. Root rules are now advisory only:
+# a file one of them names but stow will link is reported as a root-rule leak.
+# (Before that, the script read ONLY the root file, and every package-level
+# exclusion — fish_variables, gh's hosts.yml — was a conflict forever.)
+#
+# stow's built-in list, from Stow.pm. The ^/-anchored entries match only at the
+# package root, so they are kept apart and tested against the relative path.
+stow_default_pats=(RCS '.+,v' CVS '\.#.+' '\.cvsignore' '\.svn' _darcs '\.hg' '\.git'
+  '\.gitignore' '\.gitmodules' '.+~' '#.*#')
+stow_default_top=('README.*' 'LICENSE.*' 'COPYING')
+
 # Patterns are loaded once per package into ignore_pats and matched with bash's
 # own ERE (`[[ =~ ]]`, the same dialect as grep -E). This used to fork two `grep`
 # processes per pattern per file — thousands of processes, and most of the
 # runtime of `mise run status` and the `mise run stow` picker.
-ignore_pats=()
-load_ignores() {
-  local pkg="$1" pat file
-  ignore_pats=()
-  for file in "$repo_root/.stow-local-ignore" "$repo_root/$pkg/.stow-local-ignore"; do
-    [ -r "$file" ] || continue
-    while IFS= read -r pat; do
-      case "$pat" in '' | '#'*) continue ;; esac
-      ignore_pats+=("^${pat}\$")
-    done < "$file"
-  done
+ignore_pats=() top_pats=() root_pats=()
+read_pats() { # file -> anchored patterns on stdout
+  local pat
+  while IFS= read -r pat; do
+    case "$pat" in '' | '#'*) continue ;; esac
+    printf '^%s$\n' "$pat"
+  done < "$1"
 }
+load_ignores() {
+  local pkg="$1" pat file=""
+  ignore_pats=() top_pats=()
+  if [ -r "$repo_root/$pkg/.stow-local-ignore" ]; then
+    file=$repo_root/$pkg/.stow-local-ignore
+  elif [ -r "$HOME/.stow-global-ignore" ]; then
+    file=$HOME/.stow-global-ignore
+  fi
+  if [ -n "$file" ]; then
+    while IFS= read -r pat; do ignore_pats+=("$pat"); done < <(read_pats "$file")
+  else
+    for pat in "${stow_default_pats[@]}"; do ignore_pats+=("^${pat}\$"); done
+    for pat in "${stow_default_top[@]}"; do top_pats+=("^${pat}\$"); done
+  fi
+}
+# Advisory only — loaded once, never used to decide what stow links.
+if [ -r "$repo_root/.stow-local-ignore" ]; then
+  while IFS= read -r pat; do root_pats+=("$pat"); done < <(read_pats "$repo_root/.stow-local-ignore")
+fi
 
 ignored() {
   local rel="$1" base="$2" re
@@ -122,6 +155,19 @@ ignored() {
     # An invalid regex makes =~ return 2: no match, as grep's error was before.
     [[ $base =~ $re ]] && return 0
     [[ $rel =~ $re ]] && return 0
+  done
+  # Root-anchored defaults: package root only, so never against the basename.
+  for re in ${top_pats[@]+"${top_pats[@]}"}; do
+    [[ $rel =~ $re ]] && return 0
+  done
+  return 1
+}
+
+# A file a repo-root rule names, which stow is about to link regardless.
+root_rule_leak() {
+  local rel="$1" base="$2" pkg="$3" re
+  for re in ${root_pats[@]+"${root_pats[@]}"}; do
+    [[ $base =~ $re || $rel =~ $re || $pkg/$rel =~ $re ]] && return 0
   done
   return 1
 }
@@ -177,7 +223,7 @@ is_package() {
   return 0
 }
 
-total_pkgs=0 full=0 partial=0 none=0 pkgs_with_shadow=0 pkgs_with_dirty=0
+total_pkgs=0 full=0 partial=0 none=0 pkgs_with_shadow=0 pkgs_with_dirty=0 pkgs_with_leak=0
 json_rows=""
 
 for pkg_path in "$repo_root"/*/; do
@@ -186,8 +232,8 @@ for pkg_path in "$repo_root"/*/; do
   total_pkgs=$((total_pkgs + 1))
   load_ignores "$pkg"
 
-  n_linked=0 n_missing=0 n_shadowed=0 n_foreign=0 n_folded=0 n_total=0
-  missing_list="" shadow_list="" foreign_list="" folded_list=""
+  n_linked=0 n_missing=0 n_shadowed=0 n_foreign=0 n_folded=0 n_total=0 n_leak=0
+  missing_list="" shadow_list="" foreign_list="" folded_list="" leak_list=""
 
   dirty_list=$(printf '%s\n' "$dirty_files" | grep "^$pkg/" | sed "s|^$pkg/|  |")
   n_dirty=$(printf '%s' "$dirty_list" | grep -c .)
@@ -199,6 +245,10 @@ for pkg_path in "$repo_root"/*/; do
     ignored "$rel" "$base" && continue
     git_ignores "$pkg/$rel" && continue
     n_total=$((n_total + 1))
+    if root_rule_leak "$rel" "$base" "$pkg"; then
+      n_leak=$((n_leak + 1))
+      leak_list="$leak_list  $rel"$'\n'
+    fi
 
     t="$target/$rel"
     if [ -L "$t" ]; then
@@ -249,9 +299,10 @@ for pkg_path in "$repo_root"/*/; do
     partial=$((partial + 1))
   fi
   [ "$n_shadowed" -gt 0 ] && pkgs_with_shadow=$((pkgs_with_shadow + 1))
+  [ "$n_leak" -gt 0 ] && pkgs_with_leak=$((pkgs_with_leak + 1))
 
   if [ "$as_json" -eq 1 ]; then
-    json_rows="$json_rows{\"package\":\"$pkg\",\"state\":\"$state\",\"total\":$n_total,\"linked\":$n_linked,\"missing\":$n_missing,\"shadowed\":$n_shadowed,\"foreign\":$n_foreign,\"folded\":$n_folded,\"dirty\":$n_dirty},"
+    json_rows="$json_rows{\"package\":\"$pkg\",\"state\":\"$state\",\"total\":$n_total,\"linked\":$n_linked,\"missing\":$n_missing,\"shadowed\":$n_shadowed,\"foreign\":$n_foreign,\"folded\":$n_folded,\"dirty\":$n_dirty,\"rootleak\":$n_leak},"
     continue
   fi
 
@@ -266,6 +317,7 @@ for pkg_path in "$repo_root"/*/; do
   [ "$n_folded" -gt 0 ] && printf '  %d folded' "$n_folded"
   [ "$n_foreign" -gt 0 ] && printf '  %d foreign' "$n_foreign"
   [ "$n_dirty" -gt 0 ] && printf '  %d dirty' "$n_dirty"
+  [ "$n_leak" -gt 0 ] && printf '  %d root-rule leak' "$n_leak"
   printf '\n'
 
   if [ "$verbose" -eq 1 ]; then
@@ -289,6 +341,10 @@ for pkg_path in "$repo_root"/*/; do
       printf '    modified in the working tree:\n'
       printf '%s\n' "$dirty_list" | sed 's/^/  /'
     }
+    [ -n "$leak_list" ] && {
+      printf '    linked by stow despite a repo-root .stow-local-ignore rule:\n'
+      printf '%s' "$leak_list" | sed 's/^/  /'
+    }
   fi
 done
 
@@ -302,7 +358,19 @@ echo
 printf '%d packages: %d stowed, %d PARTIAL, %d not stowed' "$total_pkgs" "$full" "$partial" "$none"
 [ "$pkgs_with_shadow" -gt 0 ] && printf ', %d with shadowed files' "$pkgs_with_shadow"
 [ "$pkgs_with_dirty" -gt 0 ] && printf ', %d with uncommitted edits' "$pkgs_with_dirty"
+[ "$pkgs_with_leak" -gt 0 ] && printf ', %d with root-rule leaks' "$pkgs_with_leak"
 printf '\n'
+
+if [ "$pkgs_with_leak" -gt 0 ]; then
+  cat << 'MSG'
+
+A root-rule leak is a file the repo-root .stow-local-ignore names, which stow
+links anyway: stow reads that file only from inside a package, never from the
+stow directory. To really exclude it, give the package its own
+.stow-local-ignore — and repeat README.* there, because a package file REPLACES
+stow's built-in list. `mise run status -- -v` names the files.
+MSG
+fi
 
 if [ "$pkgs_with_dirty" -gt 0 ]; then
   cat << 'MSG'

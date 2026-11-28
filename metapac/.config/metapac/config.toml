@@ -54,6 +54,9 @@ arch-intel-nvidia = [
 ]
 macos = ["core", "macos"]
 macos-personal = ["core", "macos", "macos-personal"]
+# macos-work.toml is owned by private-dotfiles (work packages are private by
+# nature). Without that repo stowed, the work key fails loudly on the missing
+# group file; no other key reads it.
 macos-work = ["core", "macos", "macos-work"]
 wsl-ubuntu = ["core", "wsl-ubuntu"]
 
