@@ -40,4 +40,15 @@ brew = { repos = [
   # ran, then declared so `metapac clean` keeps it. NOT CONFIGURED YET — its
   # settings are not tracked anywhere; decide where they belong when it is set up.
   "vorssaint",
+  # Obsidian, for the personal vault. homebrew-cask core, no tap.
+  "obsidian",
+  # Syncthing carries the vault to this Mac: it shares ~/Documents with the Arch
+  # desktop, which is the only machine that commits and pushes the vault to git.
+  # .stignore is not synced and keeps .git and the vault index DB local, so copy
+  # it to ~/Documents before adding the folder on a new machine.
+  # Start it with `brew services start syncthing`.
+  #
+  # Personal only: the vault holds personal notes, and must not sync to the
+  # managed work machine.
+  "syncthing",
 ] }
