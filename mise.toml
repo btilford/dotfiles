@@ -166,7 +166,7 @@ description = "Install greetd + ReGreet (Hyprland greeter) into /etc/greetd (per
 run = "./mise-scripts/setup-greeter.sh"
 
 [tasks."setup:hyprland"]
-description = "Link + start hypr-logrotate.timer, which caps Hyprland's tmpfs log (per machine, idempotent)"
+description = "Link + start hypr-log-cap.timer, which caps Hyprland's tmpfs log (per machine, idempotent)"
 # hyprland.log lives in $XDG_RUNTIME_DIR (RAM) and is never rotated; a DRM error
 # loop grew it to 13 GB on 2026-11-27. Links the three files by hand rather than
 # restowing (colors.lua conflicts) and wires .wants by hand rather than

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# hypr-logrotate — cap Hyprland's runtime log (run by hypr-logrotate.timer).
+# hypr-log-cap — cap Hyprland's runtime log (run by hypr-log-cap.timer).
 #
 # Hyprland writes $XDG_RUNTIME_DIR/hypr/<instance-signature>/hyprland.log and
 # never rotates it. The runtime dir is a RAM-backed tmpfs, so a log that spams
@@ -21,9 +21,21 @@
 #      holds. st_size is meaningless once the file is sparse.
 #   2. Below the cap: do nothing.
 #   3. Over the cap: gzip the bytes written since the previous pass — the range
-#      [offset, st_size), with the offset recorded per instance — into ONE
+#      [offset, st_size), with "inode offset" recorded per instance — into ONE
 #      archive under $XDG_STATE_HOME on disk, then `fallocate --punch-hole`
 #      that range. The holes free the tmpfs pages in place.
+#
+# The offset is keyed by inode: a log recreated at the same path must not be
+# punched past bytes this script never archived. With no usable state (first
+# pass, new inode, a shrunk file), the start is allocated bytes back from the
+# end of the last page. The data of a log that was already punched or
+# truncated sits at its end, so this skips its holes instead of reading and
+# archiving gigabytes of NULs.
+#
+# The copy is one bounded `dd` (skip_bytes,count_bytes). `tail | head` broke
+# under a live writer: tail read past the measured size, head exited first,
+# and the SIGPIPE (EPIPE under systemd, which ignores SIGPIPE) aborted the
+# pass before the punch, so the cap never applied while the log was growing.
 #
 # Nothing truncates the file and nothing moves the writer's offset, so it is
 # correct whether the writer has O_APPEND or not. Each pass reads only the new
@@ -36,7 +48,7 @@
 set -euo pipefail
 
 die() {
-  echo "hypr-logrotate: $*" >&2
+  echo "hypr-log-cap: $*" >&2
   exit 1
 }
 
@@ -65,35 +77,60 @@ for dir in "$archive"/*/; do
   if recent=$(find "$dir" -newermt "-$keep_days days" -print -quit); then
     [[ -n $recent ]] || rm -rf -- "$dir"
   else
-    echo "hypr-logrotate: find failed on $dir, not pruning it" >&2
+    echo "hypr-log-cap: find failed on $dir, not pruning it" >&2
   fi
 done
+
+page=$(getconf PAGESIZE)
+tmp=
+trap 'rm -f -- "$tmp"' EXIT
 
 shopt -s nullglob
 for log in "$runtime"/hypr/*/hyprland.log; do
   [[ -f $log ]] || continue
-  read -r size blocks < <(stat -c '%s %b' -- "$log")
+  read -r ino size blocks < <(stat -c '%i %s %b' -- "$log")
   # st_blocks is always in 512-byte units on Linux, whatever %B reports.
-  ((blocks * 512 > max_bytes)) || continue
+  alloc=$((blocks * 512))
+  ((alloc > max_bytes)) || continue
 
   sig=$(basename "$(dirname "$log")")
   dir=$archive/$sig
   mkdir -p "$dir"
-  offset=0
-  [[ -r $dir/offset ]] && read -r offset < "$dir/offset"
-  [[ $offset =~ ^[0-9]+$ ]] || offset=0
-  # Smaller than the recorded offset = someone truncated it. Start over.
-  ((offset <= size)) || offset=0
 
-  # Bytes [offset, size): tail seeks on a regular file, head bounds the read to
-  # the size measured above, so bytes written meanwhile stay for the next pass.
-  tail -c +$((offset + 1)) -- "$log" | head -c $((size - offset)) |
-    gzip -c > "$dir/hyprland.log.1.gz.tmp"
-  mv -f -- "$dir/hyprland.log.1.gz.tmp" "$dir/hyprland.log.1.gz"
+  # State is "inode offset". Empty, partial or garbage state, another inode,
+  # or an offset past the end (the file was truncated) all mean: no state.
+  s_ino='' offset=''
+  if [[ -r $dir/offset ]]; then
+    read -r s_ino offset < "$dir/offset" || true
+  fi
+  if ! [[ $s_ino =~ ^[0-9]+$ && $offset =~ ^[0-9]+$ && $s_ino == "$ino" ]] ||
+    ((offset > size)); then
+    # Allocation is whole pages, so the last page's padding counts in alloc.
+    # Measure back from the end of that page, or the start lands up to a page
+    # early, inside the hole.
+    end=$(((size + page - 1) / page * page))
+    offset=$((end > alloc ? end - alloc : 0))
+    ((offset <= size)) || offset=$size
+  fi
+
+  # Bytes [offset, size), bounded by dd itself, so bytes written meanwhile
+  # stay for the next pass and nothing in the pipeline exits early.
+  tmp=$dir/hyprland.log.1.gz.tmp
+  dd if="$log" bs=1M iflag=skip_bytes,count_bytes \
+    skip="$offset" count=$((size - offset)) status=none |
+    gzip -c > "$tmp"
+  mv -f -- "$tmp" "$dir/hyprland.log.1.gz"
+
+  # Record the new offset BEFORE the punch, atomically. If the punch then
+  # fails, the next pass punches [0, newer size), which covers this range too.
+  # The other order would leave state pointing at bytes already punched.
+  tmp=$dir/offset.tmp
+  echo "$ino $size" > "$tmp"
+  mv -f -- "$tmp" "$dir/offset"
+  tmp=
 
   # Punch [0, size): the part before offset is a hole already, which is a
   # no-op. Anything past size was written after the stat and is kept.
   fallocate --punch-hole --offset 0 --length "$size" -- "$log"
-  echo "$size" > "$dir/offset"
-  echo "hypr-logrotate: $log: archived $((size - offset)) bytes, was holding $((blocks * 512)) allocated bytes"
+  echo "hypr-log-cap: $log: archived $((size - offset)) bytes, was holding $alloc allocated bytes"
 done
