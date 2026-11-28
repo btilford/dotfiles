@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# hypr-log-cap — cap Hyprland's runtime log (run by hypr-log-cap.timer).
+#
+# Hyprland writes $XDG_RUNTIME_DIR/hypr/<instance-signature>/hyprland.log and
+# never rotates it. The runtime dir is a RAM-backed tmpfs, so a log that spams
+# (2026-11-27: aquamarine looping on `atomic drm: failed to create a damage
+# blob` for DVI-I-1) grew to 13 GB, filled /run/user/$UID and held that much
+# RAM. Every program that writes runtime state then failed with ENOSPC.
+#
+# Why this punches holes instead of running logrotate's copytruncate:
+#
+#   Hyprland opens the log WITHOUT O_APPEND (fdinfo flags 02100001 =
+#   O_WRONLY|O_LARGEFILE|O_CLOEXEC). After a truncate its next write lands at
+#   its old offset, so the file goes sparse and st_size never drops again.
+#   logrotate's `size` then fires on every tick, and each copytruncate reads
+#   and gzips every hole: a 4 GiB sparse log cost 5 s of CPU per run and kept a
+#   .gz of NULs. The cost grew with the total bytes ever written.
+#
+# So, per log:
+#   1. Measure ALLOCATED bytes (st_blocks * 512), which is the RAM the file
+#      holds. st_size is meaningless once the file is sparse.
+#   2. Below the cap: do nothing.
+#   3. Over the cap: gzip the bytes written since the previous pass — the range
+#      [offset, st_size), with "inode offset" recorded per instance — into ONE
+#      archive under $XDG_STATE_HOME on disk, then `fallocate --punch-hole`
+#      that range. The holes free the tmpfs pages in place.
+#
+# The offset is keyed by inode: a log recreated at the same path must not be
+# punched past bytes this script never archived. With no usable state (first
+# pass, new inode, a shrunk file), the start is allocated bytes back from the
+# end of the last page. The data of a log that was already punched or
+# truncated sits at its end, so this skips its holes instead of reading and
+# archiving gigabytes of NULs.
+#
+# The copy is one bounded `dd` (skip_bytes,count_bytes). `tail | head` broke
+# under a live writer: tail read past the measured size, head exited first,
+# and the SIGPIPE (EPIPE under systemd, which ignores SIGPIPE) aborted the
+# pass before the punch, so the cap never applied while the log was growing.
+#
+# Nothing truncates the file and nothing moves the writer's offset, so it is
+# correct whether the writer has O_APPEND or not. Each pass reads only the new
+# data, never the holes, so its cost does not grow with the log's history.
+#
+# Env overrides, for testing against a fake runtime dir:
+#   XDG_RUNTIME_DIR, XDG_STATE_HOME   where to look / where state lives
+#   HYPR_LOG_MAX_SIZE                 cap on allocated bytes, default 50M (IEC)
+#   HYPR_LOG_KEEP_DAYS                prune copies of dead instances, default 7
+set -euo pipefail
+
+die() {
+  echo "hypr-log-cap: $*" >&2
+  exit 1
+}
+
+runtime=${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set}
+state=${XDG_STATE_HOME:-$HOME/.local/state}
+keep_days=${HYPR_LOG_KEEP_DAYS:-7}
+archive=$state/hypr/logs
+
+[[ $keep_days =~ ^[0-9]+$ ]] || die "HYPR_LOG_KEEP_DAYS must be a whole number of days, got: $keep_days"
+max_bytes=$(numfmt --from=iec "${HYPR_LOG_MAX_SIZE:-50M}") ||
+  die "HYPR_LOG_MAX_SIZE is not a size: ${HYPR_LOG_MAX_SIZE:-}"
+for bin in fallocate gzip; do
+  command -v "$bin" > /dev/null 2>&1 || die "$bin is not on PATH"
+done
+
+mkdir -p "$archive"
+
+# Copies from instances that ended long ago. Each instance gets its own dir
+# (every log is named hyprland.log, so a shared dir would collide) — prune them
+# by age rather than let them pile up. A dir whose instance still has a runtime
+# dir is live and is never pruned. find includes $dir itself, so an empty dir
+# is judged by its own mtime. If find fails, keep the dir: an error is not age.
+for dir in "$archive"/*/; do
+  dir=${dir%/}
+  [[ -d $dir && ! -e $runtime/hypr/${dir##*/} ]] || continue
+  if recent=$(find "$dir" -newermt "-$keep_days days" -print -quit); then
+    [[ -n $recent ]] || rm -rf -- "$dir"
+  else
+    echo "hypr-log-cap: find failed on $dir, not pruning it" >&2
+  fi
+done
+
+page=$(getconf PAGESIZE)
+tmp=
+trap 'rm -f -- "$tmp"' EXIT
+
+shopt -s nullglob
+for log in "$runtime"/hypr/*/hyprland.log; do
+  [[ -f $log ]] || continue
+  read -r ino size blocks < <(stat -c '%i %s %b' -- "$log")
+  # st_blocks is always in 512-byte units on Linux, whatever %B reports.
+  alloc=$((blocks * 512))
+  ((alloc > max_bytes)) || continue
+
+  sig=$(basename "$(dirname "$log")")
+  dir=$archive/$sig
+  mkdir -p "$dir"
+
+  # State is "inode offset". Empty, partial or garbage state, another inode,
+  # or an offset past the end (the file was truncated) all mean: no state.
+  s_ino='' offset=''
+  if [[ -r $dir/offset ]]; then
+    read -r s_ino offset < "$dir/offset" || true
+  fi
+  if ! [[ $s_ino =~ ^[0-9]+$ && $offset =~ ^[0-9]+$ && $s_ino == "$ino" ]] ||
+    ((offset > size)); then
+    # Allocation is whole pages, so the last page's padding counts in alloc.
+    # Measure back from the end of that page, or the start lands up to a page
+    # early, inside the hole.
+    end=$(((size + page - 1) / page * page))
+    offset=$((end > alloc ? end - alloc : 0))
+    ((offset <= size)) || offset=$size
+  fi
+
+  # Bytes [offset, size), bounded by dd itself, so bytes written meanwhile
+  # stay for the next pass and nothing in the pipeline exits early.
+  tmp=$dir/hyprland.log.1.gz.tmp
+  dd if="$log" bs=1M iflag=skip_bytes,count_bytes \
+    skip="$offset" count=$((size - offset)) status=none |
+    gzip -c > "$tmp"
+  mv -f -- "$tmp" "$dir/hyprland.log.1.gz"
+
+  # Record the new offset BEFORE the punch, atomically. If the punch then
+  # fails, the next pass punches [0, newer size), which covers this range too.
+  # The other order would leave state pointing at bytes already punched.
+  tmp=$dir/offset.tmp
+  echo "$ino $size" > "$tmp"
+  mv -f -- "$tmp" "$dir/offset"
+  tmp=
+
+  # Punch [0, size): the part before offset is a hole already, which is a
+  # no-op. Anything past size was written after the stat and is kept.
+  fallocate --punch-hole --offset 0 --length "$size" -- "$log"
+  echo "hypr-log-cap: $log: archived $((size - offset)) bytes, was holding $alloc allocated bytes"
+done

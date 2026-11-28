@@ -1,0 +1,12 @@
+[Unit]
+Description=Cap Hyprland's runtime log (hyprland.log in the tmpfs)
+Documentation=file:%h/.config/hypr/scripts/hypr-log-cap
+# No Hyprland instance = no log = nothing to do. The unit is skipped, not
+# failed, so the timer stays quiet on a TTY login or under another session.
+ConditionPathExistsGlob=%t/hypr/*/hyprland.log
+
+[Service]
+Type=oneshot
+ExecStart=%h/.config/hypr/scripts/hypr-log-cap
+Nice=10
+IOSchedulingClass=idle

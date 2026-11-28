@@ -1,0 +1,18 @@
+[Unit]
+Description=Cap Hyprland's runtime log every 2 minutes
+
+[Timer]
+# 2026-11-27: hyprland.log reached 13 GB within the instance's first 48 hours,
+# i.e. at least ~75 KB/s averaged, with bursts above that. At 2 minutes a burst
+# at ten times that rate still overshoots the 50M cap by well under 100 MB
+# before the next run. A run that finds nothing to do costs a few milliseconds.
+#
+# OnCalendar, not OnUnitActiveSec: the service is skipped by its Condition when
+# Hyprland is not running, and a skipped run never becomes active, so a
+# monotonic timer relative to the last activation would stop re-arming.
+OnCalendar=*:0/2
+AccuracySec=15s
+Persistent=false
+
+[Install]
+WantedBy=timers.target
