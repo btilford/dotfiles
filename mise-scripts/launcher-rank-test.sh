@@ -20,6 +20,7 @@
 #   3. The keystroke path does no I/O. `sqlite3` is shadowed by a wrapper that logs every call;
 #      the log must not grow while characters are typed into the launcher.
 #   4. Directories stay above files in files mode, however hot a file is.
+#   4c. The clipboard tab lists clipborg history and Enter copies the entry (stub clipborg).
 #   4b. A typed files query adds fd's recursive matches below the folder listing, directories
 #       first, deduplicated; hidden paths only by allowlist (default .config).
 #   5. Fail-open on all three routes: an unwritable path, no sqlite3 binary at all, and a
@@ -180,6 +181,23 @@ mkdir -p "$RUNTIME/bin"
 printf '#!/bin/sh\n' > "$RUNTIME/bin/zzrank"
 chmod +x "$RUNTIME/bin/zzrank"
 
+# A stub clipborg for the clipboard tab (check 9c): `list` prints a fixed history, filtered by
+# -q like the real FTS would, and `copy` logs the id it was given instead of touching any real
+# clipboard. Never the real binary: that would show the host's clipboard history in the rig.
+CLIP_LOG="$RUNTIME/clipborg.log"
+cat > "$RUNTIME/bin/clipborg" << 'STUB'
+#!/bin/sh
+case "$1" in
+  list)
+    q=""; while [ $# -gt 0 ]; do [ "$1" = "-q" ] && q="$2"; shift; done
+    printf '%s' '[{"id":1,"kind":"text","preview":"alpha one","app_class":"","source":"wl","pin_mode":"forever","created_at":1,"last_used_at":1},{"id":2,"kind":"text","preview":"beta two","app_class":"","source":"wl","pin_mode":"none","created_at":1,"last_used_at":1},{"id":3,"kind":"text","preview":"gamma three","app_class":"","source":"wl","pin_mode":"none","created_at":1,"last_used_at":1}]' |
+      jq -c --arg q "$q" '[.[] | select(($q == "") or (.preview | ascii_downcase | contains($q | ascii_downcase)))]'
+    ;;
+  copy) echo "copy $2" >> "${CLIP_LOG_FILE:?}" ;;
+esac
+STUB
+chmod +x "$RUNTIME/bin/clipborg"
+
 # --- private session bus -----------------------------------------------------
 DBUS_ADDR="$(dbus-daemon --session --fork --print-address --print-pid=3 3> "$RUNTIME/dbus.pid")"
 DBUS_PID="$(cat "$RUNTIME/dbus.pid" 2> /dev/null)"
@@ -247,6 +265,7 @@ start_qs() {
     XDG_DATA_DIRS="$RUNTIME/data" \
     HYPR_NOTIFY=swaync \
     QS_LAUNCHER_DB="$1" \
+    CLIP_LOG_FILE="$CLIP_LOG" \
     QS_NOTIFY_DB="$RUNTIME/notifications.db" \
     qs -p "$SHELL_QML" > "$RUNTIME/qs.log" 2>&1 &
   QS_PID=$!
@@ -485,6 +504,25 @@ if [ -n "$KBD_PID" ] && command -v fd > /dev/null 2>&1; then
   got="$(labels file | paste -sd, -)"
   check "files query: listing, fd dirs, fd files; only allowlisted hidden dirs" \
     "notes.md,notesdir,note.conf,note-deep.md,deepnote.md" "$got"
+
+  # --- 9c: the clipboard tab, through a stub clipborg ---------------------------
+  # Newest-first history with nothing typed, the stub's -q filter applied to a typed query, and
+  # Enter calling `clipborg copy` with the highlighted entry's id.
+  ipc_quiet launcher hide
+  sleep 0.3
+  ipc_quiet launcher show clipboard
+  sleep 1.0
+  got="$(labels clip | paste -sd, -)"
+  check "clipboard tab: clipborg history, newest first" "alpha one,beta two,gamma three" "$got"
+  focus_ready
+  wtype -s 40 -- "beta" > /dev/null 2>&1
+  sleep 0.8
+  got="$(labels clip | paste -sd, -)"
+  check "clipboard query: filtered through clipborg -q" "beta two" "$got"
+  : > "$CLIP_LOG"
+  wtype -k Return > /dev/null 2>&1
+  sleep 0.8
+  check "clipboard Enter: copies the highlighted entry" "copy 2" "$(cat "$CLIP_LOG" 2> /dev/null)"
 else
   warn "skipping the recursive files test (needs wtype and fd)"
 fi
