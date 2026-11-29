@@ -1292,12 +1292,16 @@ PanelWindow {
             // Enter: a GUI program runs detached, anything else in the terminal target, where
             // the window stays on a shell once the command ends (as if you had typed it there).
             // Shift+Enter does the other one. Both start in the folder the command last ran in.
+            // The command runs in $SHELL, the shell it was typed in: its syntax, and its PATH.
+            // The daemon's own PATH has no ~/.cargo/bin or mise shims, and `sh -lc` adds
+            // neither, so `tde dash` from history failed with "command not found".
             const gui = root.isGuiCommand(item.cmd);
             const cwd = item.cwd || Quickshell.env("HOME");
+            const shell = Quickshell.env("SHELL") || "/bin/sh";
             if (gui !== alt)
-                Quickshell.execDetached(["sh", "-c", 'cd -- "$1" 2>/dev/null || cd; exec sh -lc "$2"', "launcher-run", cwd, item.cmd]);
+                Quickshell.execDetached(["sh", "-c", 'cd -- "$1" 2>/dev/null || cd; exec "$3" -c "$2"', "launcher-run", cwd, item.cmd, shell]);
             else
-                Quickshell.execDetached([root.termScript, "--cwd", cwd, "--label", item.cmd.trim().split(/\s+/)[0].split("/").pop(), "--hold", "shell", "--", "sh", "-lc", item.cmd]);
+                Quickshell.execDetached([root.termScript, "--cwd", cwd, "--label", item.cmd.trim().split(/\s+/)[0].split("/").pop(), "--hold", "shell", "--", shell, "-c", item.cmd]);
             close();
         } else if (item.kind === "file") {
             if (item.isDir) {

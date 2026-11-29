@@ -317,6 +317,7 @@ start_qs() {
     CLIP_LOG_FILE="$CLIP_LOG" \
     ATUIN_LOG_FILE="$ATUIN_LOG" \
     ATUIN_SESSION='' \
+    SHELL=/bin/sh \
     QS_NOTIFY_DB="$RUNTIME/notifications.db" \
     qs -p "$SHELL_QML" > "$RUNTIME/qs.log" 2>&1 &
   QS_PID=$!
@@ -651,7 +652,7 @@ if [ -n "$KBD_PID" ] && command -v fd > /dev/null 2>&1; then
   wtype -k Down -k Return > /dev/null 2>&1
   sleep 0.8
   check "run Enter: a CLI command runs in the terminal target, in its folder" \
-    "--cwd /nowhere/proj --label zzhist --hold shell -- sh -lc zzhist deploy" \
+    "--cwd /nowhere/proj --label zzhist --hold shell -- /bin/sh -c zzhist deploy" \
     "$(cat "$THREAD_LOG" 2> /dev/null)"
 else
   warn "skipping the recursive files test (needs wtype and fd)"

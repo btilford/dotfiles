@@ -35,7 +35,7 @@ clock on the vertical monitors).
   **wallpaper** (thumbnails from `scripts/list-wallpapers.sh`; Enter applies via the
   `hyprland` package's `WallpaperApply.sh` — awww/mpvpaper + wallust + live hypr colors;
   `. random` first row for rofi parity).
-- Launch: apps → `DesktopEntry.execute()`; run → `Quickshell.execDetached(["sh","-lc",cmd])`
+- Launch: apps → `DesktopEntry.execute()`; run → `$SHELL -c cmd` (detached, or in the terminal target)
   (detached/disowned); files → `xdg-open`.
 - Prefixes: `>` run, `/` or `~` files, `:` emoji, `;` glyphs, `#` icons, `!` wallpaper,
   `@` windows, `%` clipboard, `&` threads. `Tab` cycles modes. Vocabulary: `GLOSSARY.md`.
