@@ -13,6 +13,74 @@ Stow package. macOS only. `stow --no-folding macos` from `~/dotfiles`.
 Hyprland layout on Linux, with workspaces and keyboard-driven focus rather than
 Spaces. Read "AeroSpace mirrors the Hyprland keymap" below for the mapping.
 
+## New Mac setup checklist
+
+The once-per-machine macOS steps, in order. Nothing here can be committed: each
+step writes System Settings, a permission, or a file outside the repo. The
+cross-platform steps (gh-dash, hooks, git-spice, glab, atuin hooks…) are in
+"Per-machine bootstrap" in the top-level `CLAUDE.md`; this list covers only what
+is specific to macOS. When a new macOS-only step turns up, add it here.
+
+### Before the first `mise run metapac -- sync`
+
+- [ ] `mise run setup:rust`: links brew's keg-only rustup and sets a toolchain.
+- [ ] Bridge metapac's config dir (see "Also needed on a Mac" below):
+      `ln -s ~/.config/metapac ~/"Library/Application Support/metapac"`.
+
+### Security and secrets
+
+- [ ] Turn on FileVault (System Settings → Privacy & Security → FileVault). The
+      secrets cache is on disk on macOS, and is encrypted at rest only with it.
+- [ ] GPG signing: point the agent at pinentry-mac (the command is on the
+      `pinentry-mac` entry in `metapac/.config/metapac/groups/macos.toml`).
+- [ ] 1Password SSH agent: turn it on in 1Password (Settings → Developer), then
+      link its socket where the SSH config expects it:
+      `mkdir -p ~/.1password && ln -sfn ~/"Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock" ~/.1password/agent.sock`.
+- [ ] Machine identity for `dotfiles-secrets`: install
+      `~/.config/dotfiles/infisical-identity` (mode 600) and fill in both values.
+      Create the client secret with **Max Number of Uses = 0**:
+      `dotfiles-secrets` logs in on every fetch, so a limit of 1 is used up by
+      the first call, and the failures after it lock the identity out.
+      `dotfiles-secrets --check` should report `machine identity (no keyring)`.
+- [ ] Login-time secrets cache: stow this package, then
+      `launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.dotfiles.secrets.plist`.
+
+### Keyboard and System Settings
+
+- [ ] Swap Option and Command on the built-in keyboard (System Settings →
+      Keyboard → Keyboard Shortcuts… → Modifier Keys → select the keyboard).
+      AeroSpace's `alt` depends on it; read "`alt` stands in for `SUPER`" below.
+      Each keyboard is set separately. Don't swap again in a remapper.
+- [ ] Mission Control and Spaces: the seven steps under "Native Spaces do not
+      exist" below.
+- [ ] Turn off the macOS screenshot shortcuts (⌘⇧3/4/5, Keyboard Shortcuts →
+      Screenshots) if another tool takes them over.
+- [ ] Turn off Spotlight's ⌘Space (Keyboard Shortcuts → Spotlight) if Raycast
+      takes it.
+
+### Apps: first launch
+
+A cask only copies the app into `/Applications`. Nothing runs until the first
+launch, and `start-at-login` takes effect only after it.
+
+- [ ] AeroSpace: `open -a AeroSpace`, then grant Accessibility (System Settings
+      → Privacy & Security → Accessibility). Check with
+      `aerospace reload-config`; it must print nothing. A config error at launch
+      leaves the app running with no server, so every `aerospace` command fails
+      with "Can't connect to AeroSpace server".
+- [ ] Raycast: first launch and onboarding. Bind the launcher (Hyprland's
+      `SUPER + r`) and clipboard history (`SUPER + y`) inside Raycast.
+- [ ] Verify the AeroSpace window rules' bundle identifiers with
+      `aerospace list-apps` (see "Verify the window rules on the machine").
+
+### Shell
+
+- [ ] Shell-tool installers that append to `~/.zshrc`, `~/.bashrc` or
+      `~/.bash_profile` write through stow symlinks into this repo. Move each
+      addition into the untracked machine-local slot instead:
+      `~/.config/{zshrc,bashrc}/99-local`, `~/.config/fish/conf.d/99-local.fish`,
+      `~/.config/nushell/local.nu`. Then `git checkout` the rc file.
+
 ## Installing AeroSpace and Raycast
 
 Both come from metapac, and both are **personal Mac only**. They are declared in
@@ -59,8 +127,9 @@ Treat `init.sh` as history. Add packages to `metapac/.config/metapac/groups/maco
 upstream sample. Treat the Hyprland Lua files as the source of truth. If a
 binding changes there, change it here too.
 
-The config is untested. It was written from the AeroSpace documentation, not from
-a live run on a Mac.
+The config was written from the AeroSpace documentation, without a Mac. It first
+loaded on one on 2026-11-28 (AeroSpace 0.21.3) with no errors or warnings from
+`aerospace reload-config`. The bindings themselves are not yet exercised.
 
 ### `alt` stands in for `SUPER`, and `alt` is the Command key
 
