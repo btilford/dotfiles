@@ -212,7 +212,7 @@ case "$1 $2" in
     printf '%s\n' \
       '{"harness":"claude-code","atuin_id":"aaaa0001","host":"hostlocal000001","cwd":"/nowhere/dotfiles","git_branch":"master","title":"Fix the bar","updated_at":"2026-01-01T00:00:00Z"}' \
       '{"harness":"claude-code","atuin_id":"aaaa0002","host":"hostlocal000001","parent_kind":"subagent","cwd":"/nowhere","title":"Subagent work","updated_at":"2026-01-01T00:00:00Z"}' \
-      '{"harness":"pi","atuin_id":"bbbb0003","host":"hostremote9876","cwd":"/nowhere/tde","title":"Port the launcher","updated_at":"2026-01-01T00:00:00Z"}'
+      '{"harness":"pi","atuin_id":"bbbb0003","session_id":"pi-sess-3","host":"hostremote9876","cwd":"/nowhere/tde","title":"Port the launcher","updated_at":"2026-01-01T00:00:00Z"}'
     ;;
   "threads search")
     printf '%s\n' \
@@ -556,7 +556,9 @@ if [ -n "$KBD_PID" ] && command -v fd > /dev/null 2>&1; then
   # (stubbed in the fake HOME, so the rig opens no terminal) with --project and the thread cwd.
   mkdir -p "$FHOME/.config/quickshell/scripts"
   printf '#!/bin/sh\necho "$*" >> "%s"\n' "$THREAD_LOG" > "$FHOME/.config/quickshell/scripts/launcher-term.sh"
-  chmod +x "$FHOME/.config/quickshell/scripts/launcher-term.sh"
+  # the second thread is open in a tmux pane right now
+  printf '#!/bin/sh\necho %s\n' "'{\"session\":\"pi-sess-3\",\"where\":\"tmux\",\"pane\":\"%9\"}'" > "$FHOME/.config/quickshell/scripts/launcher-agents.sh"
+  chmod +x "$FHOME/.config/quickshell/scripts/launcher-term.sh" "$FHOME/.config/quickshell/scripts/launcher-agents.sh"
   ipc_quiet launcher hide
   sleep 0.3
   ipc_quiet launcher show threads
@@ -565,6 +567,17 @@ if [ -n "$KBD_PID" ] && command -v fd > /dev/null 2>&1; then
   check "threads tab: top-level threads only, newest first" "Fix the bar,Port the launcher" "$got"
   got="$(ipc launcher results 40 | jq -r '.[] | select(.kind == "thread") | .sub | test("other host te9876")' | paste -sd, -)"
   check "threads tab: a thread from another host is marked" "false,true" "$got"
+  got="$(ipc launcher results 40 | jq -r '.[] | select(.kind == "thread") | .sub | test("open in tmux")' | paste -sd, -)"
+  check "threads tab: an open thread is marked" "false,true" "$got"
+  focus_ready
+  : > "$THREAD_LOG"
+  wtype -k Down -k Return > /dev/null 2>&1
+  sleep 0.8
+  check "threads Enter on an open thread: jumps to its pane, resume as fallback" \
+    "--jump-tmux %9 --project --cwd /nowhere/tde --label resume --hint Shift+Enter in the launcher forks it instead. -- atuin threads resume bbbb0003" \
+    "$(cat "$THREAD_LOG" 2> /dev/null)"
+  ipc_quiet launcher show threads
+  sleep 1.0
   focus_ready
   wtype -s 40 -- "bar" > /dev/null 2>&1
   sleep 0.8

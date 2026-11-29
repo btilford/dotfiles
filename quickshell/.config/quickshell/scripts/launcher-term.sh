@@ -3,6 +3,16 @@
 #
 #   launcher-term.sh [--cwd DIR] [--project] [--class CLASS] [--label TEXT]
 #                    [--hold error|always] [--hint TEXT] -- COMMAND [ARGS...]
+#   launcher-term.sh --jump-tmux PANE
+#   launcher-term.sh --jump-rex SESSION BLOCK
+#
+# The --jump forms show something that is ALREADY running (launcher-agents.sh finds it)
+# instead of starting a command: a tmux pane is selected in its window and session, and the
+# Ghostty window of a client attached to it gets focus (or a new one attaches); a Rex block is
+# focused and its session selected in an attached client. A tmux jump may carry the usual
+# options and `-- COMMAND`: if the pane is gone (the agent stopped since the scan), COMMAND
+# runs as if there had been no jump. A Rex block with no client attached does NOT fall back:
+# the agent is still running there, and a second copy would write the same thread.
 #
 # The target is $QS_LAUNCHER_TERMINAL: ghostty (default), tmux or rex. Every target
 # that cannot be used falls back to ghostty, so an action always opens somewhere.
@@ -29,8 +39,20 @@ class=""
 label=""
 hold="error"
 hint=""
+jump=""
 while [ $# -gt 0 ]; do
   case "$1" in
+    --jump-tmux)
+      jump=tmux
+      jpane="$2"
+      shift
+      ;;
+    --jump-rex)
+      jump=rex
+      jsession="$2"
+      jblock="$3"
+      shift 2
+      ;;
     --cwd)
       cwd="$2"
       shift
@@ -63,12 +85,12 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-[ $# -gt 0 ] || {
+[ $# -gt 0 ] || [ -n "$jump" ] || {
   echo "launcher-term: no command" >&2
   exit 2
 }
 [ -d "$cwd" ] || cwd="$HOME"
-[ -n "$label" ] || label="$(basename -- "$1")"
+[ -n "$label" ] || label="$(basename -- "${1:-launcher}")"
 
 # Runs COMMAND, then holds the window per --hold. Passed to every target as `sh -c`
 # text with COMMAND as its arguments; hold and hint travel in the environment.
@@ -150,6 +172,43 @@ rex_target() {
   rex -C "$client" "do" session.select session_id="$sid" > /dev/null 2>&1
   exit 0
 }
+
+jump_tmux() {
+  # display-message exits 0 even for a pane that is gone, so look the pane up explicitly.
+  s=$(tmux list-panes -a -F '#{pane_id} #{session_name}' 2> /dev/null | awk -v p="$jpane" '$1 == p {print $2; exit}')
+  [ -n "$s" ] || return 1
+  tmux select-window -t "$jpane" && tmux select-pane -t "$jpane"
+  # A client on that session shows it already: focus its window. A client on ANOTHER
+  # session of this server is switched over, so the jump reuses the window you have.
+  client=$(tmux list-clients -t "=$s" -F '#{client_pid}' 2> /dev/null | head -n 1)
+  if [ -z "$client" ]; then
+    other=$(tmux list-clients -F '#{client_name} #{client_pid}' 2> /dev/null | head -n 1)
+    if [ -n "$other" ]; then
+      tmux switch-client -c "${other%% *}" -t "=$s"
+      client="${other##* }"
+    fi
+  fi
+  if [ -n "$client" ] && focus_client_window "$client"; then
+    exit 0
+  fi
+  exec ghostty -e tmux attach-session -t "=$s"
+}
+
+jump_rex() {
+  client=$(rex client ls --json 2> /dev/null | jq -r '.[0].id // empty' 2> /dev/null)
+  if [ -z "$client" ]; then
+    notify-send -a launcher "Thread is open in Rex" "No Rex client is attached to show it. Shift+Enter forks it here instead." 2> /dev/null
+    exit 1
+  fi
+  rex focus -s "$jsession" "$jblock" > /dev/null 2>&1
+  rex -C "$client" "do" session.select session_id="$jsession" > /dev/null 2>&1
+  exit 0
+}
+
+case "$jump" in
+  tmux) jump_tmux || [ $# -gt 0 ] || exit 1 ;;
+  rex) jump_rex ;;
+esac
 
 case "${QS_LAUNCHER_TERMINAL:-ghostty}" in
   tmux) tmux_target "$@" ;;

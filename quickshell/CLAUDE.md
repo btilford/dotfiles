@@ -44,6 +44,15 @@ clock on the vertical monitors).
   thread, and a thread whose `host` is not `atuin info`'s host id is marked "other host".
   Enter = `atuin threads resume <atuin_id>`, Shift+Enter = `--fork`. **Never `--print`**: it
   is not read-only — it catches the thread up from sync and writes transcripts.
+- **Open threads jump instead of resuming.** `scripts/launcher-agents.sh` lists the agent
+  conversations running right now, by harness session id (= atuin's `session_id`): tde's
+  snapshot maps a conversation to its tmux pane, and each Rex block's
+  `program_resume_records` carries the command it would resume with (`claude --resume
+  <uuid>`, `pi --session <uuid>`), which needs no Rex client. A thread found there is marked
+  "open in tmux/Rex" and Enter jumps to it (`launcher-term.sh --jump-tmux|--jump-rex`). A
+  tmux jump carries the resume as its fallback for a pane that closed since the scan; a Rex
+  jump with no client attached only notifies, since the agent is still running there.
+  Shift+Enter always forks.
 - **Terminal target**: every action that needs a terminal (thread resume, text files in
   `$EDITOR`) goes through `scripts/launcher-term.sh`, which reads `QS_LAUNCHER_TERMINAL` from
   the qs process environment (`local.env` → environment.d): `ghostty` (default), `tmux` (new

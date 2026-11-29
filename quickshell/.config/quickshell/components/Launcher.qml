@@ -106,6 +106,7 @@ PanelWindow {
         root.clipPending = "\u0000";
         root.threadFor = "\u0000";
         root.threadPending = "\u0000";
+        root.agentsFresh = false;
         refresh();
         input.forceActiveFocus();
     }
@@ -333,6 +334,43 @@ PanelWindow {
             }
         }
     }
+    // Threads that are OPEN right now, keyed by harness session id (atuin's `session_id`), from
+    // scripts/launcher-agents.sh: tde's snapshot for tmux panes, Rex resume records for Rex
+    // blocks. Read once per launcher open, in the background; until it lands every thread
+    // reads as closed, which only costs the marker, never a wrong action.
+    property var openAgents: ({})
+    property bool agentsFresh: false
+    readonly property string agentsScript: Quickshell.env("HOME") + "/.config/quickshell/scripts/launcher-agents.sh"
+    Process {
+        id: agentsProc
+        command: [root.agentsScript]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const map = {};
+                for (const line of this.text.split("\n")) {
+                    if (!line.length)
+                        continue;
+                    try {
+                        const a = JSON.parse(line);
+                        if (a.session && !map[a.session])
+                            map[a.session] = a;
+                    } catch (e) {}
+                }
+                root.openAgents = map;
+                if (root.visible)
+                    root.refresh();
+            }
+        }
+    }
+    function withOpenState(r) {
+        const a = root.openAgents[r.sessionId];
+        if (!a)
+            return r;
+        return Object.assign({}, r, {
+            sub: "\u25cf open in " + (a.where === "rex" ? "Rex" : "tmux") + "  \u00b7  " + r.sub,
+            open: a
+        });
+    }
     function threadRow(t, hit) {
         const title = (t.title || t.preview || "").replace(/\s+/g, " ").trim();
         const dir = (t.cwd || "").split("/").filter(x => x.length).pop() || "~";
@@ -351,6 +389,7 @@ PanelWindow {
             sub: parts.join("  \u00b7  "),
             icon: "",
             threadId: t.atuin_id,
+            sessionId: t.session_id || "",
             cwd: t.cwd || ""
         };
     }
@@ -682,8 +721,12 @@ PanelWindow {
                 root.threadPending = tq;
                 threadDebounce.restart();
             }
+            if (!root.agentsFresh) {
+                root.agentsFresh = true;
+                agentsProc.running = true;
+            }
             if (tq === root.threadFor)
-                out = out.concat(root.threadRows);
+                out = out.concat(root.threadRows.map(r => root.withOpenState(r)));
         }
 
         if (m === "run" || (m === "combi" && q.length)) {
@@ -1076,7 +1119,14 @@ PanelWindow {
             // --cwd only decides where the terminal starts. Never `resume --print`: it is not
             // read-only, it catches the thread up and writes transcripts.
             const cmd = ["atuin", "threads", "resume"].concat(alt ? ["--fork"] : []).concat([item.threadId]);
-            Quickshell.execDetached([root.termScript, "--project", "--cwd", item.cwd || Quickshell.env("HOME"), "--label", alt ? "fork" : "resume", "--hint", alt ? "" : "Shift+Enter in the launcher forks it instead.", "--"].concat(cmd));
+            const run = ["--project", "--cwd", item.cwd || Quickshell.env("HOME"), "--label", alt ? "fork" : "resume", "--hint", alt ? "" : "Shift+Enter in the launcher forks it instead.", "--"].concat(cmd);
+            // Already open somewhere: show that one rather than resume a second copy, which
+            // would leave two harnesses writing the same thread. A tmux jump carries the resume
+            // as its fallback, for a pane that closed since the scan; a Rex jump does not.
+            let jump = [];
+            if (item.open && !alt)
+                jump = item.open.where === "rex" ? ["--jump-rex", item.open.rex_session, item.open.block] : ["--jump-tmux", item.open.pane];
+            Quickshell.execDetached([root.termScript].concat(jump).concat(jump.length && item.open.where === "rex" ? [] : run));
             close();
         } else if (item.kind === "clip") {
             Quickshell.execDetached(root.clipborgCmd.concat(["copy", String(item.clipId)]));
@@ -1339,7 +1389,7 @@ PanelWindow {
                                     : root.activeMode === "clipboard"
                                         ? "Search clipboard history  ·  Enter copies"
                                     : root.activeMode === "threads"
-                                        ? "Search agent threads  ·  Enter resumes  ·  Shift+Enter forks"
+                                        ? "Search agent threads  ·  Enter resumes or jumps to an open one  ·  Shift+Enter forks"
                                     : root.activeMode === "wallpaper"
                                         ? "Search wallpapers  ·  Enter applies"
                                         : "Search apps  ·  Tab switches mode"   // the prefixes are on the tabs now
