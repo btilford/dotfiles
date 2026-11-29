@@ -37,8 +37,20 @@ clock on the vertical monitors).
   `. random` first row for rofi parity).
 - Launch: apps → `DesktopEntry.execute()`; run → `Quickshell.execDetached(["sh","-lc",cmd])`
   (detached/disowned); files → `xdg-open`.
-- Prefixes: `>` run, `/` or `~` files, `:` emoji, `;` glyphs, `#` icons, `!` wallpaper.
-  `Tab` cycles modes.
+- Prefixes: `>` run, `/` or `~` files, `:` emoji, `;` glyphs, `#` icons, `!` wallpaper,
+  `@` windows, `%` clipboard, `&` threads. `Tab` cycles modes. Vocabulary: `GLOSSARY.md`.
+- **Threads (`&`)**: coding-agent threads from `atuin threads list|search --style ndjson`.
+  Subagent threads are hidden (they belong to a parent), search hits fold to one row per
+  thread, and a thread whose `host` is not `atuin info`'s host id is marked "other host".
+  Enter = `atuin threads resume <atuin_id>`, Shift+Enter = `--fork`. **Never `--print`**: it
+  is not read-only — it catches the thread up from sync and writes transcripts.
+- **Terminal target**: every action that needs a terminal (thread resume, text files in
+  `$EDITOR`) goes through `scripts/launcher-term.sh`, which reads `QS_LAUNCHER_TERMINAL` from
+  the qs process environment (`local.env` → environment.d): `ghostty` (default), `tmux` (new
+  window in a session; `--project` = the session named for the git repo, worktrees mapped to
+  the main repo), or `rex` (only while a Rex client is attached). Anything unusable falls
+  back to ghostty. A failed command holds its window open with a hint, since a terminal that
+  closes on exit would take the error with it. The command is always argv, never script text.
 - Shown/hidden via IPC: `qs ipc call launcher toggle [mode]` (from `hypr/scripts/Launcher.sh`).
 - Placed on `Hyprland.focusedMonitor`.
 
@@ -143,8 +155,10 @@ Search + flat/tree list + preview pane + actions/llm/pin/delete/bulk-delete. Sta
 
 - Toggle: `qs ipc call clipboard toggle` — bound to **SUPER+V** (and `SUPER+o` `v` in the
   `open-cmd` submap), both with a `|| clipborg tui` fallback for hosts with no qs daemon.
-  Launcher's clip mode (the `,` prefix, its clipborg sockets, tree/pin/bulk UI and popups) is
-  **removed** — this dialog is the only clipboard UI. Don't re-add clip mode to Launcher.
+  The OLD launcher clip mode (the `,` prefix, its clipborg sockets, tree/pin/bulk UI and
+  popups) is removed and stays removed. The launcher's `%` tab is a different, deliberately
+  small thing: a read-only search over `clipborg list --json` whose Enter is `clipborg copy`.
+  Pinning, deleting, actions and LLM prompts belong to this dialog, not to the launcher.
 - **LLM results are displayed, not lost.** The `llm` reply carries the harness text as `output`
   (clipborg ≥ the llm-v2 work), so the result view renders it directly — no `get` round-trip, and
   it works with `insert_result = false` (now clipborg's default: nothing is stored unless the user
