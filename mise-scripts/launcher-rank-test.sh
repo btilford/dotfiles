@@ -212,6 +212,8 @@ case "$1 $2" in
   "info "*) printf 'Host info:\nhost id: hostlocal000001\n' ;;
   "search "*)
     # shell history: log the scope asked for, print NUL-separated records oldest-first
+    # like the real one, refuse without $ATUIN_SESSION (the qs daemon has none of its own)
+    [ -n "${ATUIN_SESSION:-}" ] || { echo "Failed to find \$ATUIN_SESSION" >&2; exit 1; }
     mode="" cwd="" fmt="" q=""
     while [ $# -gt 0 ]; do
       case "$1" in
@@ -314,6 +316,7 @@ start_qs() {
     QS_LAUNCHER_DB="$1" \
     CLIP_LOG_FILE="$CLIP_LOG" \
     ATUIN_LOG_FILE="$ATUIN_LOG" \
+    ATUIN_SESSION='' \
     QS_NOTIFY_DB="$RUNTIME/notifications.db" \
     qs -p "$SHELL_QML" > "$RUNTIME/qs.log" 2>&1 &
   QS_PID=$!

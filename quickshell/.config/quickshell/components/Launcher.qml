@@ -290,6 +290,11 @@ PanelWindow {
     property string shellFor: "\u0000"
     property var shellRows: []
     readonly property int shellLimit: 60
+    // `atuin search` refuses to run without $ATUIN_SESSION, which only a shell with atuin's init
+    // has; the qs daemon is no such shell. Any id works: no scope used here filters by session.
+    readonly property var atuinEnv: ({
+            ATUIN_SESSION: "01a2257b0c0f7a3e9d6b4c2a1f0e9d8c"
+        })
     function shellKey(q) {
         return root.historyScope + "\u0001" + q;
     }
@@ -307,6 +312,7 @@ PanelWindow {
     }
     Process {
         id: lastDirProc
+        environment: root.atuinEnv
         command: ["atuin", "search", "--author", "$all-user", "--filter-mode", "host", "--limit", "1", "--format", "{directory}", "--", ""]
         stdout: StdioCollector {
             onStreamFinished: {
@@ -326,13 +332,15 @@ PanelWindow {
             const q = key.slice(sep + 1);
             shellProc.running = false;
             shellProc.forKey = key;
-            const cmd = ["atuin", "search", "--author", "$all-user", "--limit", String(root.shellLimit), "--print0", "--format", "{command}\t{directory}\t{host}"];
+            // fulltext, not the config's fuzzy: a fuzzy "git" matches "tde keys export tmux"
+            const cmd = ["atuin", "search", "--author", "$all-user", "--search-mode", "fulltext", "--limit", String(root.shellLimit), "--print0", "--format", "{command}\t{directory}\t{host}"];
             shellProc.command = cmd.concat(scope === "folder" ? ["--filter-mode", "global", "--cwd", root.lastDir] : ["--filter-mode", scope]).concat(["--", q]);
             shellProc.running = true;
         }
     }
     Process {
         id: shellProc
+        environment: root.atuinEnv
         property string forKey: ""
         stdout: StdioCollector {
             onStreamFinished: {
