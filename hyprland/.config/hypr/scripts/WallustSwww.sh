@@ -100,6 +100,10 @@ wait_for_templates() {
 # -s is used in this repo to keep things quiet and avoid extra prompts
 start_ts=$(date +%s)
 wallust run -s "$wallpaper_path" || true
+# Terminal palette: a second pass with its own config (wallust/terminal.toml).
+# The desktop palette above does not keep ANSI meanings; this one does, and it is
+# the only pass that writes ~/.config/ghostty/wallust.conf.
+wallust run -s -C "$HOME/.config/wallust/terminal.toml" "$wallpaper_path" || true
 wallust_targets=(
   "$HOME/.config/waybar/wallust/colors-waybar.css"
   "$HOME/.config/rofi/wallust/colors-rofi.rasi"

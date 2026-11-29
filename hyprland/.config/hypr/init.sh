@@ -26,8 +26,10 @@ if [ ! -f "$HOME/.config/hypr/.initial_startup_done" ]; then
   sleep 1
   # Initialize wallust and wallpaper
   if [ -f "$wallpaper" ]; then
-    wallust run -s $wallpaper > /dev/null
-    swww query || swww-daemon && $swww $wallpaper $effect
+    wallust run -s "$wallpaper" > /dev/null
+    # terminal palette: second pass, keeps ANSI meanings (wallust/terminal.toml)
+    wallust run -s -C "$HOME/.config/wallust/terminal.toml" "$wallpaper" > /dev/null
+    swww query || swww-daemon && $swww "$wallpaper" "$effect"
     "$scriptsDir/WallustSwww.sh" > /dev/null 2>&1 &
   fi
 
