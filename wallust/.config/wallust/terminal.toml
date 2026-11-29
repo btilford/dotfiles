@@ -1,0 +1,24 @@
+# Terminal palette: a second wallust pass, run right after the desktop one
+# (hypr/init.sh, hypr/scripts/WallustSwww.sh) with `wallust run -C <this file>`.
+#
+# lchansi + ansidark16 keep the tty color order — red is red, green is green,
+# yellow/blue/magenta/cyan are distinct hues — and only tint them toward the
+# wallpaper. The desktop (wallust.toml) keeps softdark16, which follows the
+# wallpaper closely but does not preserve ANSI meanings.
+#
+# Templates resolve from ~/.config/wallust/templates, shared with wallust.toml.
+
+backend = "kmeans"
+color_space = "lchansi"
+palette = "ansidark16"
+threshold = 15
+check_contrast = true
+
+[templates]
+ghostty.template = 'colors-ghostty.conf'
+ghostty.target = '~/.config/ghostty/wallust.conf'
+
+# Same shape as the quickshell colors.json, for checking the terminal palette:
+#   tde theme --check --palette ~/.cache/wallust/terminal-colors.json
+terminal-json.template = 'colors-quickshell.json'
+terminal-json.target = '~/.cache/wallust/terminal-colors.json'

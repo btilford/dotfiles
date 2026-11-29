@@ -17,8 +17,11 @@ rofi.target = '~/.config/rofi/wallust/colors-rofi.rasi'
 waybar.template = 'colors-waybar.css'
 waybar.target = '~/.config/waybar/wallust/colors-waybar.css'
 
-ghostty.template = 'colors-ghostty.conf'
-ghostty.target = '~/.config/ghostty/wallust.conf'
+# ghostty is NOT rendered here: the terminal palette comes from terminal.toml, a
+# second pass that keeps the 16 ANSI slots their meaning. softdark16 + labmixed
+# collapses every slot into the wallpaper's two or three hues on a low-saturation
+# wallpaper (blue, magenta and cyan all came out dark grey), which is fine for the
+# desktop accents and unreadable for any TUI that signals state with ANSI colors.
 
 swaync.template = 'colors-swaync.css'
 swaync.target = '~/.config/swaync/wallust/colors-wallust.css'
