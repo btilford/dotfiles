@@ -12,9 +12,33 @@
 # key". Read `macos/README.md` for the full mapping table and for the list of
 # Hyprland behavior that AeroSpace cannot reproduce.
 #
-# This file is untested. No Mac was available when it was written.
+# Written without a Mac. First loaded on one 2026-11-28 (AeroSpace 0.21.3):
+# `reload-config` reports no errors or warnings. The bindings themselves are not
+# yet exercised, and the Option/Command swap above is not yet set on that Mac.
 
-after-login-command = []
+# config-version 2 stops inferring persistent workspaces from the bindings, so
+# they are listed explicitly: 1-10 (alt-1 .. alt-0) and 11-13 (alt-f1 .. alt-f3).
+# Add a workspace here when a binding for a new one is added.
+config-version = 2
+persistent-workspaces = [
+  "1",
+  "2",
+  "3",
+  "4",
+  "5",
+  "6",
+  "7",
+  "8",
+  "9",
+  "10",
+  "11",
+  "12",
+  "13",
+]
+
+# No `after-login-command`: AeroSpace 0.19.0 deprecated it, and 0.21.3 reports
+# it as a config error at launch. `start-at-login` below covers the login case.
+# https://github.com/nikitabobko/AeroSpace/issues/1482
 after-startup-command = []
 
 start-at-login = true
@@ -289,7 +313,11 @@ esc = 'mode main'
 # ---------------------------------------------------------------------------
 [mode.window.binding]
 tab = 'focus dfs-next'
-n = 'split opposite'
+# Hyprland's `n` is togglesplit. In AeroSpace that is flipping the parent
+# container's orientation, the same as `r`. Not `split opposite`: with
+# enable-normalization-flatten-containers on, split has no effect, and AeroSpace
+# reports the pair as a config error.
+n = 'layout horizontal vertical'
 r = 'layout horizontal vertical'
 q = ['close', 'mode main']
 f = ['fullscreen', 'mode main']
