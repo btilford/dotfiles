@@ -53,6 +53,14 @@ clock on the vertical monitors).
   tmux jump carries the resume as its fallback for a pane that closed since the scan; a Rex
   jump with no client attached only notifies, since the agent is still running there.
   Shift+Enter always forks.
+- **Run tab shell history**: atuin's history joins the launcher's own run history (`atuin
+  search --author $all-user`, so the agents' recorded Bash calls stay out), ranked by selection
+  history, newest first otherwise; combi shows the top 5. **Ctrl+H** cycles the history scope:
+  all hosts -> this host -> this folder (the directory of the last command run on this host).
+  **Enter**: a command whose program has a desktop entry with `Terminal=false` runs detached;
+  anything else runs in the terminal target in the folder it last ran in, and the window drops
+  into `$SHELL` when it ends (`--hold shell`). **Shift+Enter** does the other one, **Ctrl+Y**
+  copies the command.
 - **Terminal target**: every action that needs a terminal (thread resume, text files in
   `$EDITOR`) goes through `scripts/launcher-term.sh`, which reads `QS_LAUNCHER_TERMINAL` from
   the qs process environment (`local.env` → environment.d): `ghostty` (default), `tmux` (new

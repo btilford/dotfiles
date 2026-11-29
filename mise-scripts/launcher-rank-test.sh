@@ -23,6 +23,8 @@
 #   4c. The clipboard tab lists clipborg history and Enter copies the entry (stub clipborg).
 #   4d. The threads tab lists top-level atuin threads, folds search hits per thread, and
 #       Enter / Shift+Enter resume / fork through launcher-term.sh (stub atuin + stub script).
+#   4e. The run tab adds atuin shell history; Ctrl+H cycles its scope; a CLI command's Enter
+#       goes to the terminal target in its recorded folder.
 #   4b. A typed files query adds fd's recursive matches below the folder listing, directories
 #       first, deduplicated; hidden paths only by allowlist (default .config).
 #   5. Fail-open on all three routes: an unwritable path, no sqlite3 binary at all, and a
@@ -208,6 +210,24 @@ cat > "$RUNTIME/bin/atuin" << 'STUB'
 #!/bin/sh
 case "$1 $2" in
   "info "*) printf 'Host info:\nhost id: hostlocal000001\n' ;;
+  "search "*)
+    # shell history: log the scope asked for, print NUL-separated records oldest-first
+    mode="" cwd="" fmt="" q=""
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --filter-mode) mode="$2"; shift ;;
+        --cwd) cwd="$2"; shift ;;
+        --format) fmt="$2"; shift ;;
+        --) q="${2:-}"; break ;;
+      esac
+      shift
+    done
+    if [ "$fmt" = "{directory}" ]; then echo /nowhere/proj; exit 0; fi
+    echo "mode=$mode cwd=$cwd q=$q" >> "${ATUIN_LOG_FILE:?}"
+    for r in "zzhist deploy	/nowhere/proj	farhost" "zzhist status	/nowhere	farhost"; do
+      case "$r" in *"$q"*) printf '%s\0' "$r" ;; esac
+    done
+    ;;
   "threads list")
     printf '%s\n' \
       '{"harness":"claude-code","atuin_id":"aaaa0001","host":"hostlocal000001","cwd":"/nowhere/dotfiles","git_branch":"master","title":"Fix the bar","updated_at":"2026-01-01T00:00:00Z"}' \
@@ -223,6 +243,7 @@ esac
 STUB
 chmod +x "$RUNTIME/bin/atuin"
 THREAD_LOG="$RUNTIME/threads.log"
+ATUIN_LOG="$RUNTIME/atuin.log"
 
 # --- private session bus -----------------------------------------------------
 DBUS_ADDR="$(dbus-daemon --session --fork --print-address --print-pid=3 3> "$RUNTIME/dbus.pid")"
@@ -292,6 +313,7 @@ start_qs() {
     HYPR_NOTIFY=swaync \
     QS_LAUNCHER_DB="$1" \
     CLIP_LOG_FILE="$CLIP_LOG" \
+    ATUIN_LOG_FILE="$ATUIN_LOG" \
     QS_NOTIFY_DB="$RUNTIME/notifications.db" \
     qs -p "$SHELL_QML" > "$RUNTIME/qs.log" 2>&1 &
   QS_PID=$!
@@ -597,6 +619,36 @@ if [ -n "$KBD_PID" ] && command -v fd > /dev/null 2>&1; then
   sleep 0.8
   check "threads Shift+Enter: forks" \
     "--project --cwd /nowhere/dotfiles --label fork --hint  -- atuin threads resume --fork aaaa0001" \
+    "$(cat "$THREAD_LOG" 2> /dev/null)"
+
+  # --- 9e: shell history in the run tab, through the same stub atuin -------------
+  # Your own commands only (--author), newest first; Ctrl+H cycles the scope (all hosts, this
+  # host, the folder of your last command); Enter runs a non-GUI command in the terminal target
+  # in the folder it last ran in, leaving a shell there.
+  ipc_quiet launcher hide
+  sleep 0.3
+  : > "$ATUIN_LOG"
+  ipc_quiet launcher show run
+  sleep 1.0
+  got="$(ipc launcher results 40 | jq -r '.[] | select(.kind == "run" and (.sub | startswith("shell history"))) | .label' | paste -sd, -)"
+  check "run tab: shell history, newest first" "zzhist status,zzhist deploy" "$got"
+  check "run tab: history starts at every host" "mode=global cwd= q=" "$(tail -n 1 "$ATUIN_LOG")"
+  focus_ready
+  wtype -M ctrl -k h -m ctrl > /dev/null 2>&1
+  sleep 0.6
+  check "run Ctrl+H: this host" "mode=host cwd= q=" "$(tail -n 1 "$ATUIN_LOG")"
+  wtype -M ctrl -k h -m ctrl > /dev/null 2>&1
+  sleep 0.6
+  check "run Ctrl+H: the folder of the last command" "mode=global cwd=/nowhere/proj q=" "$(tail -n 1 "$ATUIN_LOG")"
+  wtype -M ctrl -k h -m ctrl > /dev/null 2>&1
+  sleep 0.6
+  wtype -s 40 -- "zzhist dep" > /dev/null 2>&1
+  sleep 0.8
+  : > "$THREAD_LOG"
+  wtype -k Down -k Return > /dev/null 2>&1
+  sleep 0.8
+  check "run Enter: a CLI command runs in the terminal target, in its folder" \
+    "--cwd /nowhere/proj --label zzhist --hold shell -- sh -lc zzhist deploy" \
     "$(cat "$THREAD_LOG" 2> /dev/null)"
 else
   warn "skipping the recursive files test (needs wtype and fd)"
