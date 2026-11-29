@@ -1,5 +1,6 @@
 # Not stowed into $HOME
 CLAUDE\.md
+GLOSSARY\.md
 # Runtime wallust output — never stow/commit
 wallust/colors\.json
 

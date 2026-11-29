@@ -7,7 +7,7 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 import "../config"
 
-// Multi-mode launcher (rofi parity): combi (open windows + apps + run fallback), drun, windows, clipboard, run, files, emoji, glyphs, icons, wallpaper.
+// Multi-mode launcher (rofi parity): combi (open windows + apps + run fallback), drun, windows, clipboard, threads, run, files, emoji, glyphs, icons, wallpaper.
 PanelWindow {
     id: root
     visible: false
@@ -27,12 +27,12 @@ PanelWindow {
         right: true
     }
 
-    property string mode: "combi" // combi | drun | windows | clipboard | run | files | emoji | glyphs | icons | wallpaper
+    property string mode: "combi" // combi | drun | windows | clipboard | threads | run | files | emoji | glyphs | icons | wallpaper
     property string query: ""
     property string folder: Quickshell.env("HOME")
     property var results: []
     // reactive effective mode (for the tab row/placeholder); mirrors effectiveMode()
-    readonly property string activeMode: query.startsWith(">") ? "run" : (query.startsWith("/") || query.startsWith("~")) ? "files" : query.startsWith(":") ? "emoji" : query.startsWith(";") ? "glyphs" : query.startsWith("#") ? "icons" : query.startsWith("!") ? "wallpaper" : query.startsWith("@") ? "windows" : query.startsWith("%") ? "clipboard" : mode
+    readonly property string activeMode: query.startsWith(">") ? "run" : (query.startsWith("/") || query.startsWith("~")) ? "files" : query.startsWith(":") ? "emoji" : query.startsWith(";") ? "glyphs" : query.startsWith("#") ? "icons" : query.startsWith("!") ? "wallpaper" : query.startsWith("@") ? "windows" : query.startsWith("%") ? "clipboard" : query.startsWith("&") ? "threads" : mode
 
     // The modes, in tab order, each with the query prefix that also selects it. One list drives
     // the tab row, Tab cycling, and the prefix stripping in selectMode() — they cannot drift.
@@ -56,6 +56,11 @@ PanelWindow {
         {
             name: "clipboard",
             chord: "%"
+        },
+        // coding-agent threads atuin captured: Enter resumes, Shift+Enter forks
+        {
+            name: "threads",
+            chord: "&"
         },
         {
             name: "run",
@@ -83,7 +88,7 @@ PanelWindow {
         }
     ]
     // every character that steers activeMode from the front of the query ("~" is files, as above)
-    readonly property string modePrefixes: ">/~:;#!@%"
+    readonly property string modePrefixes: ">/~:;#!@%&"
 
     // ---- lifecycle ----
     function open(m) {
@@ -99,6 +104,9 @@ PanelWindow {
         // with the same query would read as "already pending" and never fetch.
         root.clipFor = "\u0000";
         root.clipPending = "\u0000";
+        root.threadFor = "\u0000";
+        root.threadPending = "\u0000";
+        root.agentsFresh = false;
         refresh();
         input.forceActiveFocus();
     }
@@ -140,6 +148,7 @@ PanelWindow {
     }
     Component.onCompleted: {
         pathProc.running = true;
+        atuinInfoProc.running = true;
         root.writeFdIgnore();
     }
 
@@ -255,6 +264,136 @@ PanelWindow {
         return Math.floor(d / 86400) + "d ago";
     }
 
+    // ---- threads (coding-agent conversations atuin captured), through its CLI ----
+    // Same shape as the clipboard tab: debounced, one process in flight, an answer for an old
+    // query is dropped. An empty query lists newest first; text goes to atuin's full-text search,
+    // which returns one hit per matching MESSAGE, so hits are folded to one row per thread.
+    // Subagent threads are left out: they belong to a parent thread and resuming one alone
+    // makes no sense. Rows record no launcher history: recency is the order.
+    readonly property int threadLimit: 100
+    property string threadPending: ""
+    property string threadFor: "\u0000"
+    property var threadRows: []
+    // This machine's atuin host id, so rows from another host can say so. Threads carry the
+    // id only, never a hostname.
+    property string atuinHostId: ""
+    Process {
+        id: atuinInfoProc
+        command: ["atuin", "info"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const m = this.text.match(/host id:\s*(\S+)/);
+                root.atuinHostId = m ? m[1] : "";
+            }
+        }
+    }
+    Timer {
+        id: threadDebounce
+        interval: 150
+        onTriggered: {
+            const q = root.threadPending;
+            threadProc.running = false;
+            threadProc.forQuery = q;
+            // `head` bounds the list output: atuin has no --limit on `list`, and the history
+            // holds thousands of threads, most of them subagents dropped below.
+            threadProc.command = q.length
+                ? ["atuin", "threads", "search", "--style", "ndjson", "--limit", String(root.threadLimit * 4), "--", q]
+                : ["sh", "-c", 'atuin threads list --style ndjson | head -n "$1"', "threads", String(root.threadLimit * 6)];
+            threadProc.running = true;
+        }
+    }
+    Process {
+        id: threadProc
+        property string forQuery: ""
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (threadProc.forQuery !== root.threadPending)
+                    return;
+                const rows = [];
+                const seen = {};
+                for (const line of this.text.split("\n")) {
+                    if (!line.length || rows.length >= root.threadLimit)
+                        continue;
+                    let o;
+                    try {
+                        o = JSON.parse(line);
+                    } catch (e) {
+                        continue;
+                    }
+                    // a search hit wraps the thread in `session`; a list line is the thread
+                    const t = o.session || o;
+                    if (!t.atuin_id || seen[t.atuin_id] || t.parent_kind === "subagent")
+                        continue;
+                    seen[t.atuin_id] = true;
+                    rows.push(root.threadRow(t, o.session ? (o.preview || "") : ""));
+                }
+                root.threadRows = rows;
+                root.threadFor = threadProc.forQuery;
+                if (root.visible)
+                    root.refresh();
+            }
+        }
+    }
+    // Threads that are OPEN right now, keyed by harness session id (atuin's `session_id`), from
+    // scripts/launcher-agents.sh: tde's snapshot for tmux panes, Rex resume records for Rex
+    // blocks. Read once per launcher open, in the background; until it lands every thread
+    // reads as closed, which only costs the marker, never a wrong action.
+    property var openAgents: ({})
+    property bool agentsFresh: false
+    readonly property string agentsScript: Quickshell.env("HOME") + "/.config/quickshell/scripts/launcher-agents.sh"
+    Process {
+        id: agentsProc
+        command: [root.agentsScript]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const map = {};
+                for (const line of this.text.split("\n")) {
+                    if (!line.length)
+                        continue;
+                    try {
+                        const a = JSON.parse(line);
+                        if (a.session && !map[a.session])
+                            map[a.session] = a;
+                    } catch (e) {}
+                }
+                root.openAgents = map;
+                if (root.visible)
+                    root.refresh();
+            }
+        }
+    }
+    function withOpenState(r) {
+        const a = root.openAgents[r.sessionId];
+        if (!a)
+            return r;
+        return Object.assign({}, r, {
+            sub: "\u25cf open in " + (a.where === "rex" ? "Rex" : "tmux") + "  \u00b7  " + r.sub,
+            open: a
+        });
+    }
+    function threadRow(t, hit) {
+        const title = (t.title || t.preview || "").replace(/\s+/g, " ").trim();
+        const dir = (t.cwd || "").split("/").filter(x => x.length).pop() || "~";
+        const parts = [t.harness || "agent", dir];
+        if (t.git_branch)
+            parts.push(t.git_branch);
+        parts.push(root.ago(Date.parse(t.updated_at || t.started_at) / 1000));
+        if (t.host && root.atuinHostId.length && t.host !== root.atuinHostId)
+            parts.push("other host " + t.host.slice(-6));
+        const snip = hit.replace(/\s+/g, " ").trim();
+        if (snip.length)
+            parts.push("\u201c" + (snip.length > 80 ? snip.slice(0, 80) + "\u2026" : snip) + "\u201d");
+        return {
+            kind: "thread",
+            label: title.length ? (title.length > 160 ? title.slice(0, 160) + "\u2026" : title) : "(untitled thread)",
+            sub: parts.join("  \u00b7  "),
+            icon: "",
+            threadId: t.atuin_id,
+            sessionId: t.session_id || "",
+            cwd: t.cwd || ""
+        };
+    }
+
     function windowRows(q) {
         const rows = [];
         for (const c of root.windowData) {
@@ -287,7 +426,7 @@ PanelWindow {
     // ---- effective query (strip mode prefix) ----
     function effectiveQuery() {
         let q = query;
-        if (q.startsWith(">") || q.startsWith("/") || q.startsWith("~") || q.startsWith(":") || q.startsWith(";") || q.startsWith("#") || q.startsWith("!") || q.startsWith("@") || q.startsWith("%"))
+        if (q.startsWith(">") || q.startsWith("/") || q.startsWith("~") || q.startsWith(":") || q.startsWith(";") || q.startsWith("#") || q.startsWith("!") || q.startsWith("@") || q.startsWith("%") || q.startsWith("&"))
             return q.slice(1).trim();
         return q.trim();
     }
@@ -308,6 +447,8 @@ PanelWindow {
             return "windows";
         if (query.startsWith("%"))
             return "clipboard";
+        if (query.startsWith("&"))
+            return "threads";
         return mode;
     }
 
@@ -571,6 +712,21 @@ PanelWindow {
             }
             if (cq === root.clipFor)
                 out = out.concat(root.clipRows);
+        }
+
+        if (m === "threads") {
+            // the raw query: atuin's search does its own case folding
+            const tq = root.effectiveQuery();
+            if (tq !== root.threadFor && tq !== root.threadPending) {
+                root.threadPending = tq;
+                threadDebounce.restart();
+            }
+            if (!root.agentsFresh) {
+                root.agentsFresh = true;
+                agentsProc.running = true;
+            }
+            if (tq === root.threadFor)
+                out = out.concat(root.threadRows.map(r => root.withOpenState(r)));
         }
 
         if (m === "run" || (m === "combi" && q.length)) {
@@ -927,6 +1083,8 @@ PanelWindow {
             return "window";
         if (m === "clipboard")
             return "clip";
+        if (m === "threads")
+            return "thread";
         return m; // run | emoji | wallpaper
     }
 
@@ -938,17 +1096,37 @@ PanelWindow {
     // the script text — so no file name can inject shell.
     readonly property string fileOpenScript: 'f="$1"; case "$(file -L -b --mime-type -- "$f")" in ' +
         'text/*|inode/x-empty|application/json|application/xml|application/javascript|application/x-ndjson) ' +
-        'exec ghostty --class=app.editor --working-directory="$(dirname -- "$f")" -e "${EDITOR:-nvim}" -- "$f";; ' +
+        'exec "$2" --class app.editor --cwd "$(dirname -- "$f")" --label "$(basename -- "$f")" -- "${EDITOR:-nvim}" -- "$f";; ' +
         '*) exec xdg-open "$f";; esac'
 
+    // Opens a launcher action that needs a terminal in the terminal target
+    // ($QS_LAUNCHER_TERMINAL: ghostty | tmux | rex, falling back to ghostty).
+    readonly property string termScript: Quickshell.env("HOME") + "/.config/quickshell/scripts/launcher-term.sh"
+
     // ---- activation ----
-    function activate(item) {
+    // `alt` is Shift+Enter: the row's second action, where it has one (a thread forks).
+    function activate(item, alt) {
         if (!item)
             return;
         if (item.kind === "app") {
             // The desktop-entry id, not the name: the name is localised and user-visible.
             LauncherStore.record("app", root.selectionKey(item), item.label);
             item.entry.execute();
+            close();
+        } else if (item.kind === "thread") {
+            // `--project` puts a tmux target in the session named for the thread's repo. atuin
+            // finds the thread's own folder itself (or the same place in a repo of that name);
+            // --cwd only decides where the terminal starts. Never `resume --print`: it is not
+            // read-only, it catches the thread up and writes transcripts.
+            const cmd = ["atuin", "threads", "resume"].concat(alt ? ["--fork"] : []).concat([item.threadId]);
+            const run = ["--project", "--cwd", item.cwd || Quickshell.env("HOME"), "--label", alt ? "fork" : "resume", "--hint", alt ? "" : "Shift+Enter in the launcher forks it instead.", "--"].concat(cmd);
+            // Already open somewhere: show that one rather than resume a second copy, which
+            // would leave two harnesses writing the same thread. A tmux jump carries the resume
+            // as its fallback, for a pane that closed since the scan; a Rex jump does not.
+            let jump = [];
+            if (item.open && !alt)
+                jump = item.open.where === "rex" ? ["--jump-rex", item.open.rex_session, item.open.block] : ["--jump-tmux", item.open.pane];
+            Quickshell.execDetached([root.termScript].concat(jump).concat(jump.length && item.open.where === "rex" ? [] : run));
             close();
         } else if (item.kind === "clip") {
             Quickshell.execDetached(root.clipborgCmd.concat(["copy", String(item.clipId)]));
@@ -971,7 +1149,7 @@ PanelWindow {
                 Qt.callLater(refresh);
             } else {
                 LauncherStore.record("file", item.path, item.label);
-                Quickshell.execDetached(["sh", "-c", root.fileOpenScript, "launcher-open", item.path]);
+                Quickshell.execDetached(["sh", "-c", root.fileOpenScript, "launcher-open", item.path, root.termScript]);
                 close();
             }
         } else if (item.kind === "emoji" || item.kind === "glyph") {
@@ -1037,6 +1215,7 @@ PanelWindow {
             out.push({
                 kind: it.kind,
                 label: it.label,
+                sub: it.sub || "",
                 key: key,
                 score: key ? LauncherStore.scoreOf(it.kind, key) : 0
             });
@@ -1209,6 +1388,8 @@ PanelWindow {
                                         ? "Search open windows  ·  Enter focuses"
                                     : root.activeMode === "clipboard"
                                         ? "Search clipboard history  ·  Enter copies"
+                                    : root.activeMode === "threads"
+                                        ? "Search agent threads  ·  Enter resumes or jumps to an open one  ·  Shift+Enter forks"
                                     : root.activeMode === "wallpaper"
                                         ? "Search wallpapers  ·  Enter applies"
                                         : "Search apps  ·  Tab switches mode"   // the prefixes are on the tabs now
@@ -1233,7 +1414,7 @@ PanelWindow {
                             list.currentIndex = root.nextSelectable(list.currentIndex, -1);
                             e.accepted = true;
                         } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
-                            root.activate(root.results[list.currentIndex]);
+                            root.activate(root.results[list.currentIndex], (e.modifiers & Qt.ShiftModifier) !== 0);
                             e.accepted = true;
                         } else if (e.key === Qt.Key_Delete && (e.modifiers & Qt.ControlModifier)) {
                             root.forgetSelected();

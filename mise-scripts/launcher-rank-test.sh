@@ -21,6 +21,8 @@
 #      the log must not grow while characters are typed into the launcher.
 #   4. Directories stay above files in files mode, however hot a file is.
 #   4c. The clipboard tab lists clipborg history and Enter copies the entry (stub clipborg).
+#   4d. The threads tab lists top-level atuin threads, folds search hits per thread, and
+#       Enter / Shift+Enter resume / fork through launcher-term.sh (stub atuin + stub script).
 #   4b. A typed files query adds fd's recursive matches below the folder listing, directories
 #       first, deduplicated; hidden paths only by allowlist (default .config).
 #   5. Fail-open on all three routes: an unwritable path, no sqlite3 binary at all, and a
@@ -197,6 +199,30 @@ case "$1" in
 esac
 STUB
 chmod +x "$RUNTIME/bin/clipborg"
+
+# A stub atuin for the threads tab (check 9d). `info` names this host; `threads list` prints
+# two top-level threads (the second from another host) and a subagent the tab must hide;
+# `threads search` answers with two hits on the same thread, which the tab folds into one row.
+# Never the real binary: that would list the host's own agent threads in the rig.
+cat > "$RUNTIME/bin/atuin" << 'STUB'
+#!/bin/sh
+case "$1 $2" in
+  "info "*) printf 'Host info:\nhost id: hostlocal000001\n' ;;
+  "threads list")
+    printf '%s\n' \
+      '{"harness":"claude-code","atuin_id":"aaaa0001","host":"hostlocal000001","cwd":"/nowhere/dotfiles","git_branch":"master","title":"Fix the bar","updated_at":"2026-01-01T00:00:00Z"}' \
+      '{"harness":"claude-code","atuin_id":"aaaa0002","host":"hostlocal000001","parent_kind":"subagent","cwd":"/nowhere","title":"Subagent work","updated_at":"2026-01-01T00:00:00Z"}' \
+      '{"harness":"pi","atuin_id":"bbbb0003","session_id":"pi-sess-3","host":"hostremote9876","cwd":"/nowhere/tde","title":"Port the launcher","updated_at":"2026-01-01T00:00:00Z"}'
+    ;;
+  "threads search")
+    printf '%s\n' \
+      '{"preview":"the bar crashed","score":2,"title":"Fix the bar","session":{"harness":"claude-code","atuin_id":"aaaa0001","host":"hostlocal000001","cwd":"/nowhere/dotfiles","title":"Fix the bar"}}' \
+      '{"preview":"bar fixed","score":1,"title":"Fix the bar","session":{"harness":"claude-code","atuin_id":"aaaa0001","host":"hostlocal000001","cwd":"/nowhere/dotfiles","title":"Fix the bar"}}'
+    ;;
+esac
+STUB
+chmod +x "$RUNTIME/bin/atuin"
+THREAD_LOG="$RUNTIME/threads.log"
 
 # --- private session bus -----------------------------------------------------
 DBUS_ADDR="$(dbus-daemon --session --fork --print-address --print-pid=3 3> "$RUNTIME/dbus.pid")"
@@ -523,6 +549,55 @@ if [ -n "$KBD_PID" ] && command -v fd > /dev/null 2>&1; then
   wtype -k Return > /dev/null 2>&1
   sleep 0.8
   check "clipboard Enter: copies the highlighted entry" "copy 2" "$(cat "$CLIP_LOG" 2> /dev/null)"
+
+  # --- 9d: the threads tab, through a stub atuin --------------------------------
+  # Top-level threads only, newest first; a thread from another host says so; search hits fold
+  # to one row per thread; Enter resumes and Shift+Enter forks, both through launcher-term.sh
+  # (stubbed in the fake HOME, so the rig opens no terminal) with --project and the thread cwd.
+  mkdir -p "$FHOME/.config/quickshell/scripts"
+  printf '#!/bin/sh\necho "$*" >> "%s"\n' "$THREAD_LOG" > "$FHOME/.config/quickshell/scripts/launcher-term.sh"
+  # the second thread is open in a tmux pane right now
+  printf '#!/bin/sh\necho %s\n' "'{\"session\":\"pi-sess-3\",\"where\":\"tmux\",\"pane\":\"%9\"}'" > "$FHOME/.config/quickshell/scripts/launcher-agents.sh"
+  chmod +x "$FHOME/.config/quickshell/scripts/launcher-term.sh" "$FHOME/.config/quickshell/scripts/launcher-agents.sh"
+  ipc_quiet launcher hide
+  sleep 0.3
+  ipc_quiet launcher show threads
+  sleep 1.0
+  got="$(labels thread | paste -sd, -)"
+  check "threads tab: top-level threads only, newest first" "Fix the bar,Port the launcher" "$got"
+  got="$(ipc launcher results 40 | jq -r '.[] | select(.kind == "thread") | .sub | test("other host te9876")' | paste -sd, -)"
+  check "threads tab: a thread from another host is marked" "false,true" "$got"
+  got="$(ipc launcher results 40 | jq -r '.[] | select(.kind == "thread") | .sub | test("open in tmux")' | paste -sd, -)"
+  check "threads tab: an open thread is marked" "false,true" "$got"
+  focus_ready
+  : > "$THREAD_LOG"
+  wtype -k Down -k Return > /dev/null 2>&1
+  sleep 0.8
+  check "threads Enter on an open thread: jumps to its pane, resume as fallback" \
+    "--jump-tmux %9 --project --cwd /nowhere/tde --label resume --hint Shift+Enter in the launcher forks it instead. -- atuin threads resume bbbb0003" \
+    "$(cat "$THREAD_LOG" 2> /dev/null)"
+  ipc_quiet launcher show threads
+  sleep 1.0
+  focus_ready
+  wtype -s 40 -- "bar" > /dev/null 2>&1
+  sleep 0.8
+  got="$(labels thread | paste -sd, -)"
+  check "threads query: atuin search hits fold to one row per thread" "Fix the bar" "$got"
+  : > "$THREAD_LOG"
+  wtype -k Return > /dev/null 2>&1
+  sleep 0.8
+  check "threads Enter: resumes in the terminal target" \
+    "--project --cwd /nowhere/dotfiles --label resume --hint Shift+Enter in the launcher forks it instead. -- atuin threads resume aaaa0001" \
+    "$(cat "$THREAD_LOG" 2> /dev/null)"
+  ipc_quiet launcher show threads
+  sleep 1.0
+  focus_ready
+  : > "$THREAD_LOG"
+  wtype -M shift -k Return -m shift > /dev/null 2>&1
+  sleep 0.8
+  check "threads Shift+Enter: forks" \
+    "--project --cwd /nowhere/dotfiles --label fork --hint  -- atuin threads resume --fork aaaa0001" \
+    "$(cat "$THREAD_LOG" 2> /dev/null)"
 else
   warn "skipping the recursive files test (needs wtype and fd)"
 fi
