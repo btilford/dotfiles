@@ -17,8 +17,13 @@
 # Either source missing, or failing, prints nothing for it. Never starts a server.
 set -u
 
-if command -v tde > /dev/null 2>&1; then
-  tde snapshot --json 2> /dev/null | jq -c --arg h "$(uname -n)" '
+# The qs daemon's PATH comes from the session, which carries neither ~/.cargo/bin (where
+# `cargo install` puts tde) nor the mise shims, so a bare `tde` is never found from there.
+tde=$(command -v tde 2> /dev/null) || tde="$HOME/.cargo/bin/tde"
+[ -x "$tde" ] || tde="$HOME/.local/share/mise/shims/tde"
+
+if [ -x "$tde" ]; then
+  "$tde" snapshot --json 2> /dev/null | jq -c --arg h "$(uname -n)" '
     .items[]?
     | select(.kind == "conversation" and (.pane // "") != "" and (.session // "") != "")
     | (.pane | capture("^pane:(?<host>[^:]+):tmux/(?<pane>.+)$")?) as $p
