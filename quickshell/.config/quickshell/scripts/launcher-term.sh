@@ -2,7 +2,7 @@
 # launcher-term.sh: open a launcher action that needs a terminal in the TERMINAL TARGET.
 #
 #   launcher-term.sh [--cwd DIR] [--project] [--class CLASS] [--label TEXT]
-#                    [--hold error|always] [--hint TEXT] -- COMMAND [ARGS...]
+#                    [--hold error|always|shell] [--hint TEXT] -- COMMAND [ARGS...]
 #   launcher-term.sh --jump-tmux PANE
 #   launcher-term.sh --jump-rex SESSION BLOCK
 #
@@ -28,7 +28,8 @@
 #
 # --hold error keeps the window open when COMMAND fails, with --hint under the exit
 # status, so an error is readable before the window closes. --hold always also holds
-# after success (for one-shot commands whose output is the point).
+# after success (for one-shot commands whose output is the point). --hold shell drops into
+# $SHELL in the same folder once COMMAND ends, as if it had been typed at a prompt there.
 #
 # COMMAND and its arguments arrive as "$@" and are never spliced into script text.
 set -u
@@ -96,6 +97,10 @@ done
 # text with COMMAND as its arguments; hold and hint travel in the environment.
 # shellcheck disable=SC2016 # expanded later, by the sh -c that runs it
 wrapper='"$@"; rc=$?
+if [ "$LAUNCHER_HOLD" = shell ]; then
+  [ "$rc" -ne 0 ] && printf "\n[exited %s]\n" "$rc"
+  exec "${SHELL:-/bin/sh}"
+fi
 if [ "$rc" -ne 0 ] || [ "$LAUNCHER_HOLD" = always ]; then
   [ "$rc" -ne 0 ] && printf "\n[exited %s]\n" "$rc"
   [ "$rc" -ne 0 ] && [ -n "$LAUNCHER_HINT" ] && printf "%s\n" "$LAUNCHER_HINT"

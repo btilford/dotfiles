@@ -107,6 +107,9 @@ PanelWindow {
         root.threadFor = "\u0000";
         root.threadPending = "\u0000";
         root.agentsFresh = false;
+        root.shellFor = "\u0000";
+        root.shellPending = "\u0000";
+        lastDirProc.running = true; // the folder scope follows where you last ran something
         refresh();
         input.forceActiveFocus();
     }
@@ -149,6 +152,7 @@ PanelWindow {
     Component.onCompleted: {
         pathProc.running = true;
         atuinInfoProc.running = true;
+        hostProc.running = true;
         root.writeFdIgnore();
     }
 
@@ -262,6 +266,135 @@ PanelWindow {
         if (d < 86400)
             return Math.floor(d / 3600) + "h ago";
         return Math.floor(d / 86400) + "d ago";
+    }
+
+    // ---- shell history (atuin), for the run tab and combi's run group ----
+    // Commands YOU typed, in any shell on any synced machine: `--author $all-user` leaves out
+    // the Bash calls the atuin agent hooks record for coding agents, which would otherwise
+    // flood the list with one-off agent one-liners. atuin dedupes, and prints the newest N
+    // oldest-first, so the rows are reversed. Records are NUL-separated (--print0): a command
+    // can span lines.
+    //
+    // History scope, Ctrl+H: every host -> this host -> this folder. "This folder" is the
+    // directory of the last command run on this host, which is where you were working.
+    readonly property var historyScopes: ["global", "host", "folder"]
+    readonly property var historyScopeLabels: ({
+            global: "all hosts",
+            host: "this host",
+            folder: "this folder"
+        })
+    property string historyScope: "global"
+    property string lastDir: Quickshell.env("HOME")
+    property string thisHost: ""
+    property string shellPending: ""
+    property string shellFor: "\u0000"
+    property var shellRows: []
+    readonly property int shellLimit: 60
+    // `atuin search` refuses to run without $ATUIN_SESSION, which only a shell with atuin's init
+    // has; the qs daemon is no such shell. Any id works: no scope used here filters by session.
+    readonly property var atuinEnv: ({
+            ATUIN_SESSION: "01a2257b0c0f7a3e9d6b4c2a1f0e9d8c"
+        })
+    function shellKey(q) {
+        return root.historyScope + "\u0001" + q;
+    }
+    function cycleHistoryScope() {
+        const i = root.historyScopes.indexOf(root.historyScope);
+        root.historyScope = root.historyScopes[(i + 1) % root.historyScopes.length];
+        refresh();
+    }
+    Process {
+        id: hostProc
+        command: ["uname", "-n"]
+        stdout: StdioCollector {
+            onStreamFinished: root.thisHost = this.text.trim()
+        }
+    }
+    Process {
+        id: lastDirProc
+        environment: root.atuinEnv
+        command: ["atuin", "search", "--author", "$all-user", "--filter-mode", "host", "--limit", "1", "--format", "{directory}", "--", ""]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const d = this.text.trim();
+                if (d.length)
+                    root.lastDir = d;
+            }
+        }
+    }
+    Timer {
+        id: shellDebounce
+        interval: 80
+        onTriggered: {
+            const key = root.shellPending;
+            const sep = key.indexOf("\u0001");
+            const scope = key.slice(0, sep);
+            const q = key.slice(sep + 1);
+            shellProc.running = false;
+            shellProc.forKey = key;
+            // fulltext, not the config's fuzzy: a fuzzy "git" matches "tde keys export tmux"
+            const cmd = ["atuin", "search", "--author", "$all-user", "--search-mode", "fulltext", "--limit", String(root.shellLimit), "--print0", "--format", "{command}\t{directory}\t{host}"];
+            shellProc.command = cmd.concat(scope === "folder" ? ["--filter-mode", "global", "--cwd", root.lastDir] : ["--filter-mode", scope]).concat(["--", q]);
+            shellProc.running = true;
+        }
+    }
+    Process {
+        id: shellProc
+        environment: root.atuinEnv
+        property string forKey: ""
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (shellProc.forKey !== root.shellPending)
+                    return;
+                const rows = [];
+                const recs = this.text.split("\u0000").filter(r => r.trim().length).reverse();
+                for (const rec of recs) {
+                    // the command may itself hold tabs: the last two fields are fixed
+                    const f = rec.split("\t");
+                    if (f.length < 3)
+                        continue;
+                    const host = f.pop();
+                    const dir = f.pop();
+                    const cmd = f.join("\t").replace(/^\n+/, "");
+                    const lines = cmd.split("\n");
+                    const first = lines[0].trim();
+                    if (!first.length)
+                        continue;
+                    const where = (dir.split("/").filter(x => x.length).pop()) || "~";
+                    const other = root.thisHost.length && host.length && host !== root.thisHost;
+                    rows.push({
+                        kind: "run",
+                        label: first.length > 200 ? first.slice(0, 200) + "\u2026" : (lines.length > 1 ? first + "  \u2026" : first),
+                        sub: "shell history  \u00b7  " + where + (other ? "  \u00b7  @" + host : ""),
+                        icon: "",
+                        cmd: cmd,
+                        cwd: dir
+                    });
+                }
+                root.shellRows = rows;
+                root.shellFor = shellProc.forKey;
+                if (root.visible)
+                    root.refresh();
+            }
+        }
+    }
+    // A command counts as a GUI program when its program has a desktop entry that does not
+    // run in a terminal. Read fresh at Enter: cheap, and always the current app list.
+    function isGuiCommand(cmd) {
+        const words = cmd.trim().split(/\s+/).filter(w => w.indexOf("=") < 0 || w.startsWith("-"));
+        let prog = words.length ? words[0] : "";
+        if (prog === "env" || prog === "exec" || prog === "nohup" || prog === "setsid")
+            prog = words.length > 1 ? words[1] : "";
+        prog = prog.split("/").pop();
+        if (!prog.length)
+            return false;
+        for (const d of DesktopEntries.applications.values) {
+            if (d.runInTerminal || !d.command || !d.command.length)
+                continue;
+            if (String(d.command[0]).split("/").pop() === prog)
+                return true;
+        }
+        return false;
     }
 
     // ---- threads (coding-agent conversations atuin captured), through its CLI ----
@@ -752,6 +885,25 @@ PanelWindow {
                     cmd: h.key
                 });
             }
+            // Shell history after the launcher's own picks, newest first. The raw query: atuin
+            // folds case itself. combi gets the top few only: it is one group among several.
+            const sk = root.shellKey(root.effectiveQuery());
+            if (sk !== root.shellFor && sk !== root.shellPending) {
+                root.shellPending = sk;
+                shellDebounce.restart();
+            }
+            if (sk === root.shellFor) {
+                let n = 0;
+                for (const r of root.shellRows) {
+                    if (seen[r.cmd])
+                        continue;
+                    if (m === "combi" && n >= 5)
+                        break;
+                    seen[r.cmd] = true;
+                    runRows.push(r);
+                    n++;
+                }
+            }
             const bins = root.pathBins.filter(b => q.length ? b.toLowerCase().includes(q) && !seen[b] : false).slice(0, 50);
             for (const b of bins)
                 runRows.push({
@@ -1137,7 +1289,19 @@ PanelWindow {
             close();
         } else if (item.kind === "run") {
             LauncherStore.record("run", item.cmd, item.label);
-            Quickshell.execDetached(["sh", "-lc", item.cmd]);
+            // Enter: a GUI program runs detached, anything else in the terminal target, where
+            // the window stays on a shell once the command ends (as if you had typed it there).
+            // Shift+Enter does the other one. Both start in the folder the command last ran in.
+            // The command runs in $SHELL, the shell it was typed in: its syntax, and its PATH.
+            // The daemon's own PATH has no ~/.cargo/bin or mise shims, and `sh -lc` adds
+            // neither, so `tde dash` from history failed with "command not found".
+            const gui = root.isGuiCommand(item.cmd);
+            const cwd = item.cwd || Quickshell.env("HOME");
+            const shell = Quickshell.env("SHELL") || "/bin/sh";
+            if (gui !== alt)
+                Quickshell.execDetached(["sh", "-c", 'cd -- "$1" 2>/dev/null || cd; exec "$3" -c "$2"', "launcher-run", cwd, item.cmd, shell]);
+            else
+                Quickshell.execDetached([root.termScript, "--cwd", cwd, "--label", item.cmd.trim().split(/\s+/)[0].split("/").pop(), "--hold", "shell", "--", shell, "-c", item.cmd]);
             close();
         } else if (item.kind === "file") {
             if (item.isDir) {
@@ -1250,8 +1414,10 @@ PanelWindow {
     // ---- the launcher box ----
     Rectangle {
         id: box
-        width: 780
-        height: 560
+        // Scales with the monitor, within bounds: a portrait 1440 still fits, and a 4K panel
+        // gets room for long commands and thread titles.
+        width: Math.round(Math.max(780, Math.min(1180, root.width * 0.58)))
+        height: Math.round(Math.max(560, Math.min(820, root.height * 0.68)))
         anchors.centerIn: parent
         radius: Theme.radius
         color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.surfaceOpacity)
@@ -1388,6 +1554,8 @@ PanelWindow {
                                         ? "Search open windows  ·  Enter focuses"
                                     : root.activeMode === "clipboard"
                                         ? "Search clipboard history  ·  Enter copies"
+                                    : root.activeMode === "run"
+                                        ? "Run a command  ·  history: " + root.historyScopeLabels[root.historyScope] + " (Ctrl+H)  ·  Shift+Enter runs it the other way"
                                     : root.activeMode === "threads"
                                         ? "Search agent threads  ·  Enter resumes or jumps to an open one  ·  Shift+Enter forks"
                                     : root.activeMode === "wallpaper"
@@ -1415,6 +1583,16 @@ PanelWindow {
                             e.accepted = true;
                         } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
                             root.activate(root.results[list.currentIndex], (e.modifiers & Qt.ShiftModifier) !== 0);
+                            e.accepted = true;
+                        } else if (e.key === Qt.Key_H && (e.modifiers & Qt.ControlModifier) && (root.activeMode === "run" || root.activeMode === "combi")) {
+                            root.cycleHistoryScope();
+                            e.accepted = true;
+                        } else if (e.key === Qt.Key_Y && (e.modifiers & Qt.ControlModifier)) {
+                            const it = root.results[list.currentIndex];
+                            if (it && it.kind === "run") {
+                                Quickshell.execDetached(["wl-copy", "--", it.cmd]);
+                                root.close();
+                            }
                             e.accepted = true;
                         } else if (e.key === Qt.Key_Delete && (e.modifiers & Qt.ControlModifier)) {
                             root.forgetSelected();
