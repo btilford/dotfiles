@@ -7,7 +7,7 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 import "../config"
 
-// Multi-mode launcher (rofi parity): combi (open windows + apps + run fallback), drun, windows, clipboard, threads, run, files, emoji, glyphs, icons, wallpaper.
+// Multi-mode launcher (rofi parity): combi (open windows + apps + threads + clips + run fallback), drun, windows, clipboard, threads, run, files, emoji, glyphs, icons, wallpaper.
 PanelWindow {
     id: root
     visible: false
@@ -187,6 +187,11 @@ PanelWindow {
     // cannot overwrite a newer answer. Rows record no launcher history — clipborg keeps its own
     // use count, and an entry id is no stable identity across prunes.
     readonly property int clipLimit: 50
+    // combi's share of the threads and clipboard groups, and the query length each waits for
+    readonly property int combiThreadLimit: 3
+    readonly property int combiThreadMinChars: 3
+    readonly property int combiClipLimit: 3
+    readonly property int combiClipMinChars: 2
     // clipborg is not on the daemon's PATH here: it is a cargo install plus a mise shim, and the
     // session environment carries neither directory, so a bare "clipborg" silently found
     // nothing and the tab stayed empty. Resolve it at run time: PATH first (which is also how
@@ -237,6 +242,7 @@ PanelWindow {
                 for (const c of all) {
                     const isImage = c.kind === "image" && c.image_path;
                     const one = (c.preview || "").replace(/\s+/g, " ").trim();
+                    const first = (c.preview || "").split("\n").map(x => x.trim()).find(x => x.length) || "";
                     const de = c.app_class ? DesktopEntries.heuristicLookup(c.app_class) : null;
                     rows.push({
                         kind: "clip",
@@ -244,7 +250,9 @@ PanelWindow {
                         sub: (c.pin_mode && c.pin_mode !== "none" ? "\uf08d " : "") + (c.app_class || c.source || "") + "  ·  " + root.ago(c.last_used_at || c.created_at),
                         icon: de && de.icon ? de.icon : "",
                         preview: isImage ? c.image_path : "",
-                        clipId: c.id
+                        clipId: c.id,
+                        isImage: !!isImage,
+                        firstLine: first
                     });
                 }
                 root.clipRows = rows;
@@ -835,6 +843,40 @@ PanelWindow {
             out = out.concat(root.windowRows(q));
         else if (m === "combi" && q.length)
             out = root.windowRows(q).concat(out);
+
+        // combi: a few threads, then a few text clips, after the apps and above run. Both
+        // wait for some typed text (a short query matches nearly everything) and share the
+        // fetch, debounce and stale-answer guard of their own tab.
+        if (m === "combi" && q.length >= root.combiThreadMinChars) {
+            const tq = root.effectiveQuery();
+            if (tq !== root.threadFor && tq !== root.threadPending) {
+                root.threadPending = tq;
+                threadDebounce.restart();
+            }
+            if (!root.agentsFresh) {
+                root.agentsFresh = true;
+                agentsProc.running = true;
+            }
+            if (tq === root.threadFor)
+                out = out.concat(root.threadRows.slice(0, root.combiThreadLimit).map(r => root.withOpenState(Object.assign({}, r, {
+                    sub: "thread  \u00b7  " + r.sub
+                }))));
+        }
+        if (m === "combi" && q.length >= root.combiClipMinChars) {
+            const cq = root.effectiveQuery();
+            if (cq !== root.clipFor && cq !== root.clipPending) {
+                root.clipPending = cq;
+                clipDebounce.restart();
+            }
+            // Text only, and only the first line, cut short: combi shows whatever matches the
+            // typed text, so a clip appears without being asked for. clipborg has no
+            // sensitive flag to filter on yet; its own capture filters still apply.
+            if (cq === root.clipFor)
+                out = out.concat(root.clipRows.filter(r => !r.isImage).slice(0, root.combiClipLimit).map(r => Object.assign({}, r, {
+                    label: r.firstLine.length > 60 ? r.firstLine.slice(0, 60) + "\u2026" : (r.firstLine || "(empty)"),
+                    sub: "clipboard  \u00b7  " + r.sub
+                })));
+        }
 
         if (m === "clipboard") {
             // the raw query, not the lowered one: clipborg's FTS does its own case folding

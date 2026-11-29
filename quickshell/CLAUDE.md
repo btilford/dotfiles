@@ -30,7 +30,7 @@ clock on the vertical monitors).
 
 ## Launcher
 
-- Modes: **combi** (default: apps + `run: <query>` fallback), **drun** (apps), **run**
+- Modes: **combi** (default: windows, apps, then once typed up to 3 threads (from 3 characters) and 3 text clips (from 2, first line cut at 60), then run rows), **drun** (apps), **run**
   (`$PATH` autocomplete via `compgen -c`), **files** (`FolderListModel` browse),
   **wallpaper** (thumbnails from `scripts/list-wallpapers.sh`; Enter applies via the
   `hyprland` package's `WallpaperApply.sh` — awww/mpvpaper + wallust + live hypr colors;

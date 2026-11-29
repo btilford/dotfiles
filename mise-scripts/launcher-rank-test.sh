@@ -21,6 +21,7 @@
 #      the log must not grow while characters are typed into the launcher.
 #   4. Directories stay above files in files mode, however hot a file is.
 #   4c. The clipboard tab lists clipborg history and Enter copies the entry (stub clipborg).
+#       Combi shows up to 3 threads and 3 text clips between the apps and run (check 9f).
 #   4d. The threads tab lists top-level atuin threads, folds search hits per thread, and
 #       Enter / Shift+Enter resume / fork through launcher-term.sh (stub atuin + stub script).
 #   4e. The run tab adds atuin shell history; Ctrl+H cycles its scope; a CLI command's Enter
@@ -194,7 +195,11 @@ cat > "$RUNTIME/bin/clipborg" << 'STUB'
 case "$1" in
   list)
     q=""; while [ $# -gt 0 ]; do [ "$1" = "-q" ] && q="$2"; shift; done
-    printf '%s' '[{"id":1,"kind":"text","preview":"alpha one","app_class":"","source":"wl","pin_mode":"forever","created_at":1,"last_used_at":1},{"id":2,"kind":"text","preview":"beta two","app_class":"","source":"wl","pin_mode":"none","created_at":1,"last_used_at":1},{"id":3,"kind":"text","preview":"gamma three","app_class":"","source":"wl","pin_mode":"none","created_at":1,"last_used_at":1}]' |
+    # two more entries for combi (check 9f), only for a zz query so the 9c list stays three:
+    # an image, which combi skips, and a two-line text whose long first line combi cuts
+    extra=""
+    case "$q" in zz*) extra=',{"id":4,"kind":"image","image_path":"/nowhere/zz.png","image_mime":"image/png","preview":"zzclip image","app_class":"","source":"wl","pin_mode":"none","created_at":1,"last_used_at":1},{"id":5,"kind":"text","preview":"zzclip 0123456789012345678901234567890123456789012345678901234567890123456789\nsecond line","app_class":"","source":"wl","pin_mode":"none","created_at":1,"last_used_at":1}' ;; esac
+    printf '%s' '[{"id":1,"kind":"text","preview":"alpha one","app_class":"","source":"wl","pin_mode":"forever","created_at":1,"last_used_at":1},{"id":2,"kind":"text","preview":"beta two","app_class":"","source":"wl","pin_mode":"none","created_at":1,"last_used_at":1},{"id":3,"kind":"text","preview":"gamma three","app_class":"","source":"wl","pin_mode":"none","created_at":1,"last_used_at":1}'"$extra"']' |
       jq -c --arg q "$q" '[.[] | select(($q == "") or (.preview | ascii_downcase | contains($q | ascii_downcase)))]'
     ;;
   copy) echo "copy $2" >> "${CLIP_LOG_FILE:?}" ;;
@@ -654,6 +659,26 @@ if [ -n "$KBD_PID" ] && command -v fd > /dev/null 2>&1; then
   check "run Enter: a CLI command runs in the terminal target, in its folder" \
     "--cwd /nowhere/proj --label zzhist --hold shell -- /bin/sh -c zzhist deploy" \
     "$(cat "$THREAD_LOG" 2> /dev/null)"
+
+  # --- 9f: combi adds a few threads and text clips, between the apps and run -------
+  # Clips from 2 typed characters, threads from 3; at most 3 of each; images skipped; a clip
+  # shows its first line only, cut at 60 characters. Order: threads, clips, then run.
+  ipc_quiet launcher hide
+  sleep 0.3
+  ipc_quiet launcher show combi
+  sleep 0.6
+  focus_ready
+  wtype -s 40 -- "zz" > /dev/null 2>&1
+  sleep 0.9
+  got="$(ipc launcher results 60 | jq -r '[.[] | .kind | select(. == "thread" or . == "clip")] | unique | join(",")')"
+  check "combi, 2 characters: clips, no threads yet" "clip" "$got"
+  wtype -s 40 -- "c" > /dev/null 2>&1
+  sleep 0.9
+  got="$(ipc launcher results 60 | jq -r '[.[] | .kind | select(. == "thread" or . == "clip" or . == "run")] | reduce .[] as $k ([]; if (length > 0 and .[-1] == $k) then . else . + [$k] end) | join(",")')"
+  check "combi, 3 characters: threads, then clips, then run" "thread,clip,run" "$got"
+  got="$(ipc launcher results 60 | jq -r '.[] | select(.kind == "clip") | .label')"
+  check "combi clips: text only, the first line cut at 60" \
+    "zzclip 01234567890123456789012345678901234567890123456789012…" "$got"
 else
   warn "skipping the recursive files test (needs wtype and fd)"
 fi
