@@ -1,0 +1,61 @@
+#!/bin/sh
+# tde-respawn: restart the panes a tde layout opened, so they run the tde binary
+# that is installed NOW. A layout pane keeps running the binary it started with;
+# after `cargo install` it shows the old build until it is restarted.
+#
+#   tde-respawn                 every tde layout pane on this tmux server
+#   tde-respawn --window ID     only the panes in window ID (tmux's #{window_id})
+#   tde-respawn --install ...   first `cargo install` tde from $TDE_SRC
+#                               (default ~/Projects/public/tde), then restart
+#
+# tde marks each pane it opens with the pane option @tde-layout, set to
+# "<layout>/<surface>" (dev/nav, dev/context, ...). `respawn-pane -k` kills the
+# pane's process and reruns its start command in place: size, position and the
+# mark all stay. Bound in .tmux.conf to prefix M-t (all) and prefix M-T (window).
+set -eu
+
+install=0
+target=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --install) install=1 ;;
+    --window)
+      target="${2:?--window needs a window id}"
+      shift
+      ;;
+    -h | --help)
+      sed -n '2,16p' "$0"
+      exit 0
+      ;;
+    *)
+      echo "tde-respawn: unknown argument: $1" >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+
+say() {
+  # Inside tmux the message goes to the status line; the stdout copy would
+  # otherwise open run-shell's output view over the pane.
+  if [ -n "${TMUX:-}" ]; then tmux display-message "$1"; else echo "$1"; fi
+}
+
+if [ "$install" = 1 ]; then
+  src="${TDE_SRC:-$HOME/Projects/public/tde}"
+  cargo install --path "$src/crates/tde-cli" --locked
+fi
+
+if [ -n "$target" ]; then
+  panes=$(tmux list-panes -t "$target" -F '#{pane_id} #{@tde-layout}')
+else
+  panes=$(tmux list-panes -a -F '#{pane_id} #{@tde-layout}')
+fi
+
+n=0
+for id in $(printf '%s\n' "$panes" | awk '$2 != "" {print $1}'); do
+  tmux respawn-pane -k -t "$id"
+  n=$((n + 1))
+done
+
+say "tde: restarted $n layout pane(s)"
