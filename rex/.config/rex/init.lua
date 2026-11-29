@@ -10,16 +10,29 @@
 --   nav.lua    C-hjkl / M-hjkl, vim-aware (the tmux.nvim contract)
 --   popups.lua sesh picker, edit-output, tuicr, gh dash, clipborg, scratch
 --   keys.lua   the C-b prefix table
+--   hosts.private.lua  rex.host{} declarations, from private-dotfiles (optional)
 
 require("nav")
 require("popups")
 require("keys")
 
+local cfg = (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")) .. "/rex/"
+
+local function load_optional(name)
+  local f = io.open(cfg .. name, "r")
+  if f then
+    f:close()
+    dofile(cfg .. name)
+  end
+end
+
+-- Hosts: rex.host{} declarations, owned by the PRIVATE dotfiles repo (rex
+-- package), because labels, users and addresses are private infrastructure.
+-- Absent on a machine without private-dotfiles; Rex then lists only the hosts
+-- added with `rex hosts add`. A declared host whose label a stored host already
+-- uses is left out, so `rex hosts remove` the stored copy after declaring it.
+load_optional("hosts.private.lua")
+
 -- Machine-local overrides: untracked, loads last so it wins.
 -- (`*.local.lua` is a reserved name, see the repo CLAUDE.md.)
-local cfg = (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")) .. "/rex/"
-local f = io.open(cfg .. "init.local.lua", "r")
-if f then
-  f:close()
-  dofile(cfg .. "init.local.lua")
-end
+load_optional("init.local.lua")
