@@ -21,8 +21,23 @@
 # `-` on the test, not on the read: a machine with no cache is the normal state
 # on a box that never ran the unit, and it must produce silence, not an error on
 # every shell start.
-set -l _cache "$XDG_RUNTIME_DIR/dotfiles/secrets.env"
-if test -r "$_cache"
+# Where the cache lives — the same rule as `dotfiles-secrets --cache-path`.
+# Linux: XDG_RUNTIME_DIR (tmpfs). macOS: the per-user temp dir, which a GUI
+# session exports as TMPDIR and the launchd agent com.dotfiles.secrets writes at
+# login. TMPDIR is trusted on macOS only: on Linux it is often the shared /tmp.
+# `test -O` (owned by me) is the second guard. uname runs only when
+# XDG_RUNTIME_DIR is unset, so Linux pays no fork; OS_KERN from env.fish is not
+# set yet, because conf.d runs before config.fish.
+function __dotfiles_secrets_cache
+    if set -q XDG_RUNTIME_DIR[1]; and test -n "$XDG_RUNTIME_DIR"
+        echo "$XDG_RUNTIME_DIR/dotfiles/secrets.env"
+    else if set -q TMPDIR[1]; and test -n "$TMPDIR"; and test (uname -s) = Darwin
+        echo (string trim -r -c / -- $TMPDIR)/dotfiles/secrets.env
+    end
+end
+
+set -l _cache (__dotfiles_secrets_cache)
+if test -n "$_cache"; and test -r "$_cache"; and test -O "$_cache"
     while read -l line
         # Same guard shape as 05-local-env.fish, and for the same reason: written
         # as `string match ... and continue`, fish reads `and continue` as two
@@ -60,8 +75,15 @@ function secrets-run --description 'Run a command with Infisical secrets in its 
 end
 
 function secrets-refresh --description 'Re-fetch Infisical secrets into the session cache'
-    systemctl --user restart dotfiles-secrets.service
-    or return 1
+    # Linux re-runs the login unit; macOS has no systemctl, so it runs the
+    # launchd agent's fetch directly — synchronous, so the reload cannot race it.
+    if command -q systemctl
+        systemctl --user restart dotfiles-secrets.service
+        or return 1
+    else
+        dotfiles-secrets --cache
+        or return 1
+    end
     # The restart refills the cache but cannot reach back into shells that are
     # already running — including this one. Re-read it here so the shell you typed
     # this in is actually fixed, which is the whole reason you typed it.
@@ -71,9 +93,9 @@ end
 function secrets-load --description 'Export Infisical secrets into the current shell'
     # Prefer the cache: it is already there, it costs a file read, and it is the
     # same content. Only go to the network when there is no cache to read.
-    set -l cache "$XDG_RUNTIME_DIR/dotfiles/secrets.env"
+    set -l cache (__dotfiles_secrets_cache)
     set -l dotenv
-    if test -r "$cache"
+    if test -n "$cache"; and test -r "$cache"; and test -O "$cache"
         set dotenv (cat "$cache")
     else
         set dotenv (dotfiles-secrets --dotenv)
