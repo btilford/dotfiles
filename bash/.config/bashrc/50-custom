@@ -26,9 +26,15 @@ if command -v starship >/dev/null 2>&1; then
 fi
 
 
-if command -v obsidian-cli >/dev/null 2>&1; then
-    source <(obsidian-cli completion bash)
+# Obsidian.app ships its own `obsidian-cli` (macOS; 01-macos puts the app bundle on
+# PATH). It is a different program with no `completion` command, and it prints "The
+# CLI is unable to find Obsidian" on every shell start while the app is closed. Only
+# the Go obsidian-cli has bash completions, so skip the app bundle's copy.
+_obsidian_cli=$(command -v obsidian-cli 2>/dev/null)
+if [[ -n $_obsidian_cli && $_obsidian_cli != */Obsidian.app/* ]]; then
+    source <(obsidian-cli completion bash 2>/dev/null)
 fi
+unset _obsidian_cli
 
 if command -v workmux >/dev/null 2>&1; then
     source <(workmux completions bash)
