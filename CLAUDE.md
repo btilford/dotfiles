@@ -408,6 +408,19 @@ shell's path rather than into it:
 - Other user units read the same file with `EnvironmentFile=-%t/dotfiles/secrets.env`
   (the leading `-` keeps a unit startable on a machine with no secrets at all).
 
+**macOS has no tmpfs runtime dir, so the cache there is on disk.** The launchd
+agent `macos/Library/LaunchAgents/com.dotfiles.secrets.plist` runs the same
+`dotfiles-secrets --cache` at login (retrying failures every 20s, with exit 78
+treated as success, like the unit). It writes to the per-user temp dir,
+`getconf DARWIN_USER_TEMP_DIR`, which is the same path as a GUI session's
+`$TMPDIR`: mode 0700, Time Machine excludes it, and it outlives the session until
+the next login overwrites it. It is encrypted at rest **only if FileVault is
+on**, and FileVault was off on the personal Mac when this was added
+(2026-11-28). The shell readers trust `$TMPDIR` **on macOS only**, because on
+Linux it is often the shared `/tmp`, and bash and zsh source the cache as code.
+They also require the file to be owned by the user (`-O`). `secrets-refresh` runs
+`dotfiles-secrets --cache` directly where there is no `systemctl`.
+
 The honest cost, stated plainly: secrets are now in the environment of every shell
 and everything it spawns, not just a command you named. Same-user exposure only —
 the mode bits stop other users, and root could read process memory regardless — but
@@ -980,6 +993,7 @@ wt config shell install                    # fish + nushell only; the zsh/bash l
 glab auth login --hostname <host>          # then: mise run glab:config, PER CLONE
 install -m 600 ~/.config/aerc/accounts.conf{.example,}   # then fill it in
 launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.dotfiles.ollama.plist  # macOS
+launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.dotfiles.secrets.plist  # macOS: login-time secrets cache
 mise run setup:ollama-roles                # role/* aliases; RE-RUN AFTER ollama pull
 mise run setup:atuin-ai-server             # docker: atuin-ai-server on 127.0.0.1:8080
 mise run setup:openrig                     # OpenRig on node 24, localhost-only; NEVER `rig setup`

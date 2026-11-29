@@ -13,7 +13,8 @@
 #
 # So the fetch moved off the shell's path rather than into it: one systemd user
 # unit (dotfiles-secrets.service) fetches ONCE at login into
-# $XDG_RUNTIME_DIR/dotfiles/secrets.env (tmpfs, 0600, gone at logout), and the
+# $XDG_RUNTIME_DIR/dotfiles/secrets.env (tmpfs, 0600, gone at logout) — on macOS
+# the launchd agent com.dotfiles.secrets, into the per-user temp dir — and the
 # export-env block below is a plain read of that local file.
 #
 #   secrets-run opencode     secrets live in that process only, and die with it
@@ -37,9 +38,20 @@ def parse-dotenv [text: string] {
     }
 }
 
+# Same rule as `dotfiles-secrets --cache-path`. Linux: XDG_RUNTIME_DIR (tmpfs).
+# macOS: the per-user temp dir, which a GUI session exports as TMPDIR and the
+# launchd agent com.dotfiles.secrets writes at login. TMPDIR is trusted on macOS
+# only — on Linux it is often the shared /tmp.
 def cache-path [] {
     let runtime = ($env.XDG_RUNTIME_DIR? | default "")
-    if ($runtime | is-empty) { "" } else { $"($runtime)/dotfiles/secrets.env" }
+    let tmp = ($env.TMPDIR? | default "")
+    if ($runtime | is-not-empty) {
+        $"($runtime)/dotfiles/secrets.env"
+    } else if ($nu.os-info.name == "macos") and ($tmp | is-not-empty) {
+        $"($tmp | str trim --right --char '/')/dotfiles/secrets.env"
+    } else {
+        ""
+    }
 }
 
 # `export-env` is the only thing in a module that runs at `use` time AND whose
@@ -77,7 +89,12 @@ export def --env secrets-load [] {
 }
 
 export def --env secrets-refresh [] {
-    systemctl --user restart dotfiles-secrets.service
+    # macOS has no systemctl: run the launchd agent's fetch directly.
+    if (which systemctl | is-not-empty) {
+        systemctl --user restart dotfiles-secrets.service
+    } else {
+        dotfiles-secrets --cache
+    }
     secrets-load
 }
 

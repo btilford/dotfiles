@@ -6,6 +6,7 @@ Stow package. macOS only. `stow --no-folding macos` from `~/dotfiles`.
 |------|-------------|
 | `.aerospace.toml` | `~/.aerospace.toml` |
 | `Library/KeyBindings/DefaultKeyBinding.dict` | `~/Library/KeyBindings/DefaultKeyBinding.dict` |
+| `Library/LaunchAgents/com.dotfiles.secrets.plist` | `~/Library/LaunchAgents/com.dotfiles.secrets.plist` (login-time secrets cache; load once with `launchctl bootstrap gui/$UID …`) |
 | `init.sh` | *(not stowed — a script you run once)* |
 
 **AeroSpace** is the tiling window manager — the closest macOS gets to the
