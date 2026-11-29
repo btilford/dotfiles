@@ -51,4 +51,9 @@ brew = { repos = [
   # Personal only: the vault holds personal notes, and must not sync to the
   # managed work machine.
   "syncthing",
+  # RustDesk, so the Arch desktop can drive this Mac. homebrew-cask core, no tap.
+  # Arch declares rustdesk-bin in desktop-arch.toml. Personal only: remote-access
+  # software does not belong on the managed work machine. After install, grant
+  # Screen Recording + Accessibility in System Settings, then restart it.
+  "rustdesk",
 ] }
