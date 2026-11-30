@@ -1,0 +1,359 @@
+#!/usr/bin/env bash
+# Sync ~/dotfiles and ~/private-dotfiles on every personal machine, then re-stow
+# the packages that the pull left partially linked.
+#
+#   dotfiles-sync                 list machines, ask: all / select / no
+#   dotfiles-sync host-a host-b   sync just these (still asks once)
+#   dotfiles-sync --all --yes     everything, no prompt
+#   dotfiles-sync --dry-run       fetch and report; change nothing
+#   dotfiles-sync --list          print the machine list and exit
+#
+# The machine list is private (host names are infrastructure disclosure), so it
+# lives in private-dotfiles and is stowed to ~/.config/dotfiles/machines. Format,
+# one machine per line, `#` comments allowed:
+#
+#   <name>  [ssh-destination]
+#
+# The destination defaults to <name>. A machine whose name matches `hostname -s`,
+# or whose destination is `local`, runs here without ssh. See
+# ~/.local/share/dotfiles/machines.example.
+#
+# Local work is never overwritten. Per repo, per machine, the pull is SKIPPED when:
+#   - the checkout is not on the default branch (a feature branch is in progress
+#     — and because every stow link points at the working tree, it is live config)
+#   - tracked files are modified or staged (skip-worktree seeds are not counted)
+#   - a rebase / merge / cherry-pick / revert / bisect is in progress
+#   - HEAD has commits that origin does not (no merge commits are ever made)
+# Otherwise it is `git merge --ff-only`, which itself refuses to clobber an
+# untracked file.
+#
+# Re-stow runs only for a repo that passed those checks, and only for packages
+# that its own mise-scripts/stow-status.sh reports PARTIAL or FOLDED with files
+# actually missing or folded. Packages that are not stowed on that machine stay
+# unstowed. Stow never runs with --adopt. Links that pointed at files the pull
+# deleted are removed, since `stow -R` cannot see a file that no longer exists.
+#
+# The per-machine step is a self-contained script sent over ssh stdin, so a
+# remote machine needs only bash, git and stow — not this version of this file.
+
+set -uo pipefail
+
+machines_file="${DOTFILES_MACHINES:-${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/machines}"
+all=0 yes=0 dry=0 list_only=0
+wanted=()
+
+usage() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; }
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -a | --all) all=1 ;;
+    -y | --yes) yes=1 ;;
+    -n | --dry-run) dry=1 ;;
+    -l | --list) list_only=1 ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    -*)
+      echo "unknown option: $1" >&2
+      exit 2
+      ;;
+    *) wanted+=("$1") ;;
+  esac
+  shift
+done
+
+if [ ! -r "$machines_file" ]; then
+  cat >&2 << MSG
+No machine list at $machines_file.
+Create it in private-dotfiles (dotfiles/.config/dotfiles/machines) and stow it;
+the format is in ~/.local/share/dotfiles/machines.example.
+MSG
+  exit 1
+fi
+
+names=() dests=()
+while read -r name dest _; do
+  case "$name" in '' | '#'*) continue ;; esac
+  names+=("$name")
+  dests+=("${dest:-$name}")
+done < "$machines_file"
+
+if [ "${#names[@]}" -eq 0 ]; then
+  echo "machine list $machines_file is empty" >&2
+  exit 1
+fi
+
+here=$(hostname -s 2> /dev/null || hostname)
+
+print_machines() {
+  local i
+  for i in "${!names[@]}"; do
+    if [ "${names[$i]}" = "$here" ] || [ "${dests[$i]}" = local ]; then
+      printf '  %2d) %-20s (this machine)\n' "$((i + 1))" "${names[$i]}"
+    else
+      printf '  %2d) %-20s %s\n' "$((i + 1))" "${names[$i]}" "${dests[$i]}"
+    fi
+  done
+}
+
+if [ "$list_only" -eq 1 ]; then
+  print_machines
+  exit 0
+fi
+
+ask() { # prompt -> reply, read from the terminal even when stdin is not one
+  local reply=""
+  printf '%s' "$1" > /dev/tty
+  IFS= read -r reply < /dev/tty || reply=""
+  printf '%s' "$reply"
+}
+
+# ---- selection -------------------------------------------------------------
+selected=() # indexes into names/dests
+
+if [ "${#wanted[@]}" -gt 0 ]; then
+  for w in "${wanted[@]}"; do
+    found=""
+    for i in "${!names[@]}"; do
+      [ "${names[$i]}" = "$w" ] && found=$i
+    done
+    if [ -z "$found" ]; then
+      echo "unknown machine: $w (not in $machines_file)" >&2
+      exit 2
+    fi
+    selected+=("$found")
+  done
+elif [ "$all" -eq 1 ]; then
+  for i in "${!names[@]}"; do selected+=("$i"); done
+else
+  [ -r /dev/tty ] || {
+    echo "no terminal to ask on: pass --all --yes or machine names" >&2
+    exit 2
+  }
+  echo "Machines in $machines_file:"
+  print_machines
+  case "$(ask "Sync all ${#names[@]}? [y]es / [s]elect / [N]o: ")" in
+    y | Y | yes) for i in "${!names[@]}"; do selected+=("$i"); done ;;
+    s | S | select)
+      if command -v fzf > /dev/null 2>&1; then
+        picks=$(print_machines | fzf --multi --prompt='machines (TAB to mark)> ' \
+          --header='TAB marks, ENTER syncs the marked machines') || picks=""
+        nums=$(printf '%s\n' "$picks" | awk '{sub(/\)/, "", $1); print $1}')
+      else
+        nums=$(ask "Numbers to sync, space-separated: ")
+      fi
+      for n in $nums; do
+        case "$n" in '' | *[!0-9]*) continue ;; esac
+        [ "$n" -ge 1 ] && [ "$n" -le "${#names[@]}" ] && selected+=("$((n - 1))")
+      done
+      ;;
+    *)
+      echo "Nothing synced."
+      exit 0
+      ;;
+  esac
+  yes=1 # the answer above was the confirmation
+fi
+
+if [ "${#selected[@]}" -eq 0 ]; then
+  echo "No machines selected."
+  exit 0
+fi
+
+if [ "$yes" -eq 0 ]; then
+  list=""
+  for i in "${selected[@]}"; do list="$list ${names[$i]}"; done
+  case "$(ask "Sync${list}? [y/N]: ")" in
+    y | Y | yes) ;;
+    *)
+      echo "Nothing synced."
+      exit 0
+      ;;
+  esac
+fi
+
+# ---- the per-machine step ---------------------------------------------------
+# Plain bash 3.2 (macOS /bin/bash), no jq, BSD-compatible sed/grep.
+read -r -d '' remote_script << 'REMOTE'
+set -u
+dry=${1:-0}
+# A non-interactive ssh shell often lacks the Homebrew prefix and ~/.local/bin.
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+export GIT_TERMINAL_PROMPT=0
+problems=0
+synced=()
+
+say() { printf '  %s\n' "$*"; }
+skip() { say "✗ $*"; problems=$((problems + 1)); }
+
+# Remove a link the pull orphaned: it must be dangling AND point at the deleted
+# repo path, so nothing else is ever touched.
+prune_deleted() {
+  local repo=$1 old=$2 base path rel t dest
+  base=$(basename "$repo")
+  git -C "$repo" diff --name-only --diff-filter=D "$old" HEAD | while IFS= read -r path; do
+    rel=${path#*/}
+    [ "$rel" = "$path" ] && continue # top-level repo file, not a package file
+    t="$HOME/$rel"
+    [ -L "$t" ] && [ ! -e "$t" ] || continue
+    dest=$(readlink "$t")
+    case "$dest" in
+      */"$base/$path" | "$base/$path")
+        if [ "$dry" = 1 ]; then
+          say "    would remove dangling link ~/$rel"
+        else
+          rm -f -- "$t" && say "    removed dangling link ~/$rel"
+        fi
+        ;;
+    esac
+  done
+}
+
+pull_repo() {
+  local repo=$1 name gd m default branch up ahead behind old dirty
+  name=$(basename "$repo")
+  if [ ! -d "$repo/.git" ]; then
+    say "· $name: not cloned here"
+    return
+  fi
+  gd=$(git -C "$repo" rev-parse --absolute-git-dir) || {
+    skip "$name: not a readable git repo"
+    return
+  }
+  for m in rebase-merge rebase-apply MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG; do
+    if [ -e "$gd/$m" ]; then
+      skip "$name: ${m} in progress — left alone"
+      return
+    fi
+  done
+
+  default=$(git -C "$repo" symbolic-ref --short refs/remotes/origin/HEAD 2> /dev/null)
+  default=${default#origin/}
+  [ -n "$default" ] || default=master
+  if ! branch=$(git -C "$repo" symbolic-ref --short -q HEAD); then
+    skip "$name: detached HEAD — left alone"
+    return
+  fi
+  if [ "$branch" != "$default" ]; then
+    skip "$name: on '$branch', not $default — work in progress, left alone"
+    return
+  fi
+
+  # --untracked-files=no: untracked files cannot be lost by a fast-forward (git
+  # refuses to overwrite one). skip-worktree files never show here.
+  dirty=$(git -C "$repo" status --porcelain --untracked-files=no)
+  if [ -n "$dirty" ]; then
+    skip "$name: uncommitted changes — left alone"
+    printf '%s\n' "$dirty" | sed 's/^/      /'
+    return
+  fi
+
+  if ! git -C "$repo" fetch --quiet origin; then
+    skip "$name: fetch from origin failed"
+    return
+  fi
+  up="origin/$default"
+  ahead=$(git -C "$repo" rev-list --count "$up..HEAD")
+  behind=$(git -C "$repo" rev-list --count "HEAD..$up")
+  if [ "$ahead" -gt 0 ]; then
+    skip "$name: $ahead local commit(s) not on $up — left alone"
+    return
+  fi
+  if [ "$behind" -eq 0 ]; then
+    say "✓ $name: up to date"
+    synced+=("$repo")
+    return
+  fi
+
+  if [ "$dry" = 1 ]; then
+    say "→ $name: would fast-forward $behind commit(s)"
+    git -C "$repo" log --oneline "HEAD..$up" | sed 's/^/      /'
+    synced+=("$repo")
+    return
+  fi
+  old=$(git -C "$repo" rev-parse HEAD)
+  if ! git -C "$repo" merge --ff-only --quiet "$up"; then
+    skip "$name: fast-forward failed (an untracked file in the way?)"
+    return
+  fi
+  say "✓ $name: fast-forwarded $behind commit(s)"
+  prune_deleted "$repo" "$old"
+  synced+=("$repo")
+}
+
+restow_repo() {
+  local repo=$1 name script json row pkg missing folded out
+  name=$(basename "$repo")
+  script="$repo/mise-scripts/stow-status.sh"
+  if [ ! -x "$script" ]; then
+    skip "$name: no $script, cannot tell what needs re-stowing"
+    return
+  fi
+  if ! command -v stow > /dev/null 2>&1; then
+    skip "$name: stow not installed"
+    return
+  fi
+  json=$("$script" --json 2> /dev/null) || {
+    skip "$name: stow-status.sh failed"
+    return
+  }
+  # One object per line; keep PARTIAL/FOLDED rows that have something stow can
+  # fix. A package that is PARTIAL only because a file is shadowed or owned by
+  # the other repo would just conflict again.
+  local count=0
+  # A field the repo's stow-status.sh does not emit (older copies have no
+  # "folded") reads as 0.
+  field() { printf '%s' "$row" | grep -o "\"$1\":[0-9]*" | sed 's/.*://'; }
+  while IFS= read -r row; do
+    pkg=$(printf '%s' "$row" | sed 's/.*"package":"\([^"]*\)".*/\1/')
+    missing=$(field missing)
+    folded=$(field folded)
+    missing=${missing:-0} folded=${folded:-0}
+    [ "$missing" -gt 0 ] || [ "$folded" -gt 0 ] || continue
+    count=$((count + 1))
+    if [ "$dry" = 1 ]; then
+      say "→ $name/$pkg: would re-stow ($missing missing, $folded folded)"
+      continue
+    fi
+    if out=$(stow -d "$repo" -t "$HOME" -R --no-folding "$pkg" 2>&1); then
+      say "✓ $name/$pkg: re-stowed ($missing missing, $folded folded)"
+    else
+      skip "$name/$pkg: stow refused — nothing changed"
+      printf '%s\n' "$out" | sed 's/^/      /'
+    fi
+  done < <(printf '%s' "$json" | tr '{' '\n' | grep -E '"state":"(PARTIAL|FOLDED)"')
+  [ "$count" -eq 0 ] && say "✓ $name: no package needs re-stowing"
+}
+
+for repo in "$HOME/dotfiles" "$HOME/private-dotfiles"; do pull_repo "$repo"; done
+# Pull both first: the two repos stow into the same directories.
+for repo in ${synced[@]+"${synced[@]}"}; do restow_repo "$repo"; done
+[ "$problems" -eq 0 ]
+REMOTE
+
+# ---- run ---------------------------------------------------------------------
+ok=() bad=()
+for i in "${selected[@]}"; do
+  name=${names[$i]} dest=${dests[$i]}
+  echo
+  if [ "$name" = "$here" ] || [ "$dest" = local ]; then
+    echo "== $name (local)"
+    printf '%s\n' "$remote_script" | bash -s -- "$dry"
+    rc=$?
+  else
+    echo "== $name ($dest)"
+    # BatchMode: an unreachable or key-less host fails fast instead of prompting.
+    printf '%s\n' "$remote_script" |
+      ssh -o BatchMode=yes -o ConnectTimeout=10 "$dest" bash -s -- "$dry"
+    rc=$?
+    [ "$rc" -eq 255 ] && echo "  ✗ ssh to $dest failed (offline, or no key)"
+  fi
+  if [ "$rc" -eq 0 ]; then ok+=("$name"); else bad+=("$name"); fi
+done
+
+echo
+[ "$dry" -eq 1 ] && echo "(dry run — nothing was changed)"
+echo "clean: ${ok[*]:-none}"
+echo "needs attention: ${bad[*]:-none}"
+[ "${#bad[@]}" -eq 0 ]
