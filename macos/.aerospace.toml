@@ -55,6 +55,14 @@ accordion-padding = 30
 default-root-container-layout = 'tiles'
 default-root-container-orientation = 'auto'
 
+# Per-workspace root layout: 5 accordion, 6-9 vertical tiles, the rest tiles. The table
+# lives in aerospace-ws-layout. A manual alt-slash toggle lasts until you leave.
+exec-on-workspace-change = [
+  '/bin/bash',
+  '-c',
+  'aerospace-ws-layout "$AEROSPACE_FOCUSED_WORKSPACE"',
+]
+
 # Matches the stock sample and keeps the pointer with the focused monitor.
 on-focused-monitor-changed = ['move-mouse monitor-lazy-center']
 

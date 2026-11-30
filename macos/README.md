@@ -360,6 +360,11 @@ Meet goes to 1, and any other window stays on 6 or 8 if it is already there. Oth
 it goes to 1. The rules apply only when a window opens, so run
 `aerospace-arrange` to place windows that are already open.
 
+AeroSpace has one global default layout. `aerospace-ws-layout` holds the
+per-workspace table, and `exec-on-workspace-change` applies it on every switch:
+workspace 5 is accordion, 6 to 9 (portrait) are vertical tiles, and the rest are
+horizontal tiles. A manual `alt-slash` toggle lasts until you leave the workspace.
+
 `[workspace-to-monitor-force-assignment]` uses `main`, `secondary`, and monitor
 position numbers (1 is the leftmost), never a monitor name or a panel serial,
 because this repository is public. A pattern that matches no monitor pins

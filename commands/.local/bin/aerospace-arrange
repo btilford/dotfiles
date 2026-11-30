@@ -4,7 +4,7 @@
 AeroSpace runs [[on-window-detected]] only when a window first appears. This
 reads those rules from ~/.aerospace.toml, moves or floats every matching open
 window, tiles any window from a workspace rule that floats, then flattens and balances
-each workspace that has windows.
+each workspace that has windows and applies its default layout.
 
 Usage: aerospace-arrange [--dry-run]
 """
@@ -84,3 +84,9 @@ busy = aero("list-workspaces", "--monitor", "all", "--empty", "no", out=True).sp
 for ws in busy:
     aero("flatten-workspace-tree", "--workspace", ws)
     aero("balance-sizes", "--workspace", ws)
+
+# Per-workspace default layouts.
+if DRY:
+    print("aerospace-ws-layout", *busy)
+else:
+    subprocess.run(["aerospace-ws-layout", *busy], check=False)
