@@ -228,9 +228,10 @@ alt-0 = 'workspace 10'
 # here ever addresses it. The bindings below take the seven shortcuts that used to
 # drive Spaces and point them at AeroSpace workspaces instead.
 #
-# The keyboard leader in `macos.dtsi` sends ctrl-1 to ctrl-5 to reach a desktop,
-# and ctrl-left or ctrl-right to step between them. Nine of its sequences depend
-# on the seven bindings below. Removing one breaks the keyboard.
+# The keyboard leader in `macos.dtsi` sends ctrl-1 to ctrl-5 to reach a desktop.
+# Seven of its sequences depend on the five bindings below. Removing one breaks
+# the keyboard. Its `d n` and `d p` sent ctrl-right and ctrl-left; those moved
+# to alt-ctrl-right and alt-ctrl-left so apps keep ctrl+arrow for text motion.
 #
 # REQUIRED SETUP, or macOS swallows these before AeroSpace sees them. In System
 # Settings > Keyboard > Keyboard Shortcuts > Mission Control, clear every
@@ -241,8 +242,6 @@ ctrl-2 = 'workspace 2'
 ctrl-3 = 'workspace 3'
 ctrl-4 = 'workspace 4'
 ctrl-5 = 'workspace 9'
-ctrl-right = 'workspace --wrap-around next'
-ctrl-left = 'workspace --wrap-around prev'
 
 # Workspaces 11-13. On Linux these are pinned to the XREAL glasses. The glasses
 # are not used with the MacBook, so the workspaces stay unpinned. macOS needs the
@@ -274,6 +273,11 @@ alt-ctrl-h = 'move-node-to-workspace --wrap-around prev'
 alt-ctrl-l = 'move-node-to-workspace --wrap-around next'
 alt-ctrl-j = 'move-node-to-workspace 2'
 alt-ctrl-k = 'move-node-to-workspace 1'
+
+# Step between workspaces. Hyprland uses SUPER + Tab only; these keep ctrl+arrow
+# free for apps.
+alt-ctrl-right = 'workspace --wrap-around next'
+alt-ctrl-left = 'workspace --wrap-around prev'
 
 # Focus the first empty workspace on this monitor. Hyprland: SUPER + CTRL + down.
 alt-ctrl-down = '''exec-and-forget ws=$(aerospace list-workspaces --monitor focused --empty | head -1); [ -n "$ws" ] && aerospace workspace "$ws"'''

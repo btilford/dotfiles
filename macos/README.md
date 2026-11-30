@@ -248,18 +248,24 @@ Nine of them reach a desktop by sending `ctrl-1` to `ctrl-5`, `ctrl-left` or
 | `f n` | `ctrl-4` | Focus Notion |
 | `f o` | `ctrl-5` | Focus Obsidian (workspace 9) |
 | `d 1` to `d 5` | `ctrl-1` to `ctrl-5` | Go to a desktop by number (`d 5` goes to 9) |
-| `d n` | `ctrl-right` | Next desktop |
-| `d p` | `ctrl-left` | Previous desktop |
+| `d n` | `ctrl-right` | Next desktop (broken, see below) |
+| `d p` | `ctrl-left` | Previous desktop (broken, see below) |
 
 Those sequences were written for native macOS Spaces. AeroSpace wins over native
 Spaces, so every `ctrl-N` sequence would stop working the moment AeroSpace takes
 over.
 
-`.aerospace.toml` therefore binds `ctrl-1` to `ctrl-5`, `ctrl-left` and
-`ctrl-right` to the matching AeroSpace workspaces. The firmware needs no change.
-**Do not remove those seven bindings.** Removing one breaks the keyboard.
+`.aerospace.toml` therefore binds `ctrl-1` to `ctrl-5` to the matching AeroSpace
+workspaces. **Do not remove those five bindings.** Removing one breaks the
+keyboard.
 
-macOS must not eat those seven shortcuts first. Read "Native Spaces do not exist"
+`ctrl-left` and `ctrl-right` are not bound. AeroSpace takes a binding from every
+app, and terminals and editors use ctrl+arrow to move by word. Workspace
+next and previous are on `alt-ctrl-right` and `alt-ctrl-left` instead, so
+`d n` and `d p` do nothing until `macos.dtsi` sends those. That change belongs in
+the `zmk-config` repository.
+
+macOS must not eat these shortcuts first. Read "Native Spaces do not exist"
 below for the setting to clear.
 
 The workspace order is fixed, and `[[on-window-detected]]` rules keep each
@@ -271,9 +277,9 @@ application on its own workspace:
 | 2 | Terminal |
 | 3 | IDE |
 | 4 | Notion |
-| 5 | Obsidian |
+| 9 | Obsidian (`ctrl-5`) |
 
-The `focus` mode uses the same five letters and switches to the same five
+The `focus` mode uses the same five letters and switches to the same
 workspaces, so `alt-f b` and the firmware sequence `f b` do the same thing.
 
 AeroSpace workspaces keep their numbers rather than application names, so that
