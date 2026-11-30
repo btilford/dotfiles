@@ -10,6 +10,7 @@ Usage: aerospace-arrange [--dry-run]
 
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -32,10 +33,20 @@ config = os.environ.get("AEROSPACE_CONFIG", os.path.expanduser("~/.aerospace.tom
 with open(config, "rb") as f:
     rules = tomllib.load(f).get("on-window-detected", [])
 
+def matches(cond: dict, w: dict) -> bool:
+    """Evaluate the rule conditions this config uses. Any other condition never matches."""
+    checks = {
+        "app-id": lambda v: w["app-bundle-id"] == v,
+        "app-name-regex-substring": lambda v: re.search(v, w["app-name"], re.I),
+        "workspace": lambda v: re.search(v, w["workspace"]),
+    }
+    return bool(cond) and all(k in checks and checks[k](v) for k, v in cond.items())
+
+
 windows = json.loads(
     aero(
         "list-windows", "--all", "--json",
-        "--format", "%{window-id} %{app-bundle-id} %{workspace} %{window-layout}",
+        "--format", "%{window-id} %{app-bundle-id} %{app-name} %{workspace} %{window-layout}",
         out=True,
     )
 )
@@ -47,8 +58,7 @@ for w in windows:
         continue
     # AeroSpace applies the first matching rule only, unless it sets check-further-callbacks.
     for rule in rules:
-        cond = rule.get("if", {})
-        if set(cond) - {"app-id"} or cond.get("app-id") != app:
+        if not matches(rule.get("if", {}), w):
             continue
         for cmd in rule.get("run", []):
             parts = cmd.split()

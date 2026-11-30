@@ -246,8 +246,8 @@ Nine of them reach a desktop by sending `ctrl-1` to `ctrl-5`, `ctrl-left` or
 | `f t` | `ctrl-2` | Focus the terminal |
 | `f i` | `ctrl-3` | Focus the IDE |
 | `f n` | `ctrl-4` | Focus Notion |
-| `f o` | `ctrl-5` | Focus Obsidian |
-| `d 1` to `d 5` | `ctrl-1` to `ctrl-5` | Go to a desktop by number |
+| `f o` | `ctrl-5` | Focus Obsidian (workspace 9) |
+| `d 1` to `d 5` | `ctrl-1` to `ctrl-5` | Go to a desktop by number (`d 5` goes to 9) |
 | `d n` | `ctrl-right` | Next desktop |
 | `d p` | `ctrl-left` | Previous desktop |
 
@@ -336,22 +336,25 @@ three workspaces are present but unpinned. macOS needs the `fn` key for the
 function row unless the keyboard preference is changed.
 
 AeroSpace workspaces are numbered here, so the Hyprland names (`Main`, `CLI1`,
-`RefLeft`, and the rest) are lost. Workspaces 1 to 5 carry the meaning listed in
-"The keyboard leader depends on `ctrl-1` to `ctrl-5`" above.
+`RefLeft`, and the rest) are lost. Each monitor owns its own workspaces, and
+window rules send each application to its workspace:
 
-`[workspace-to-monitor-force-assignment]` follows the Hyprland pinning. It uses
-`main`, `secondary`, and monitor position numbers (1 is the leftmost), never a
-monitor name or a panel serial, because this repository is public.
+| Monitor (AeroSpace position) | Workspaces |
+| --- | --- |
+| main 32-inch (`main`) | 1 Brave, 2 Rex and Ghostty, 3 JetBrains IDE, 4 Notion, 5 spare |
+| left portrait (1) | 6 Brave, 7 Ladybird |
+| right portrait (4) | 8 Brave, 9 Obsidian |
+| tablet below the main screen (3) | 10 Slack |
 
-| Workspaces | 4 panels | 2 screens | 1 screen |
-| --- | --- | --- | --- |
-| 1, 5, 9 | main | main | the screen |
-| 2, 6, 10 | position 3 | the other screen | the screen |
-| 3, 7 | position 1 (left) | the leftmost screen | the screen |
-| 4, 8 | position 4 (right) | not pinned | the screen |
+A new Brave window stays on workspace 6 or 8 when you open it there. Anywhere
+else it goes to workspace 1. The rules apply only when a window opens, so run
+`aerospace-arrange` to place windows that are already open.
 
-A pattern that matches no monitor pins nothing, so the laptop screen alone still
-holds every workspace. If you move a panel, run
+`[workspace-to-monitor-force-assignment]` uses `main`, `secondary`, and monitor
+position numbers (1 is the leftmost), never a monitor name or a panel serial,
+because this repository is public. A pattern that matches no monitor pins
+nothing, so the laptop screen alone still holds every workspace. With fewer
+panels the position numbers shift. If you move a panel, run
 `aerospace list-monitors` and change the numbers.
 
 ### Verify the window rules on the machine
