@@ -376,6 +376,10 @@ ShellRoot {
         function results(limit: int): string {
             return launcher.resultsJson(limit);
         }
+        // The Ask tab's question, answer, error and whether it is still streaming.
+        function ask(): string {
+            return launcher.askJson();
+        }
         // Where the selection history lives, so a script can query the file directly.
         function dbPath(): string {
             return LauncherStore.dbPath;

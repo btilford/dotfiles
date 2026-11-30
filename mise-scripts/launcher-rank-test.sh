@@ -250,6 +250,20 @@ esac
 STUB
 chmod +x "$RUNTIME/bin/atuin"
 THREAD_LOG="$RUNTIME/threads.log"
+
+# The Ask tab (check 9g) reads its gates from local.env, so the rig hands it its own: a
+# loopback gateway, which needs no key and no personal profile. A stub curl answers in SSE
+# and logs the request body, so nothing leaves the machine and the question can be checked.
+printf 'AI_GATEWAY=http://127.0.0.1:9\n' > "$RUNTIME/local.env"
+ASK_LOG="$RUNTIME/ask.log"
+cat > "$RUNTIME/bin/curl" << STUB
+#!/bin/sh
+while [ \$# -gt 0 ]; do [ "\$1" = "-d" ] && printf '%s\\n' "\$2" >> "$ASK_LOG"; shift; done
+printf 'data: {"choices":[{"delta":{"content":"zz "}}]}\\n\\n'
+printf 'data: {"choices":[{"delta":{"content":"answer"}}]}\\n\\n'
+printf 'data: [DONE]\\n\\n'
+STUB
+chmod +x "$RUNTIME/bin/curl"
 ATUIN_LOG="$RUNTIME/atuin.log"
 
 # --- private session bus -----------------------------------------------------
@@ -323,6 +337,8 @@ start_qs() {
     ATUIN_LOG_FILE="$ATUIN_LOG" \
     ATUIN_SESSION='' \
     SHELL=/bin/sh \
+    DOTFILES_LOCAL_ENV="$RUNTIME/local.env" \
+    AI_GATEWAY='' LITELLM_GATEWAY='' DOTFILES_PROFILE='' DOTFILES_AI='' LAUNCHER_API_KEY='' \
     QS_NOTIFY_DB="$RUNTIME/notifications.db" \
     qs -p "$SHELL_QML" > "$RUNTIME/qs.log" 2>&1 &
   QS_PID=$!
@@ -679,6 +695,32 @@ if [ -n "$KBD_PID" ] && command -v fd > /dev/null 2>&1; then
   got="$(ipc launcher results 60 | jq -r '.[] | select(.kind == "clip") | .label')"
   check "combi clips: text only, the first line cut at 60" \
     "zzclip 01234567890123456789012345678901234567890123456789012…" "$got"
+
+  # --- 9g: the Ask tab, through the real launcher-ask.sh and a stub curl -----------
+  # combi's last row is "Ask: <query>"; Enter on it switches to the Ask tab WITHOUT sending;
+  # Enter there sends, and the streamed answer lands in the pane.
+  cp "$REPO/quickshell/.config/quickshell/scripts/launcher-ask.sh" "$FHOME/.config/quickshell/scripts/"
+  : > "$ASK_LOG"
+  ipc_quiet launcher hide
+  sleep 0.3
+  ipc_quiet launcher show combi
+  sleep 0.6
+  focus_ready
+  wtype -s 40 -- "zzq" > /dev/null 2>&1
+  sleep 0.9
+  got="$(ipc launcher results 60 | jq -r '.[-1] | "\(.kind):\(.label)"')"
+  check "combi: the last row asks" "ask:Ask: zzq" "$got"
+  n="$(ipc launcher results 60 | jq '[.[] | select(.kind == "ask")] | length')"
+  for _ in $(seq 1 60); do wtype -k Down > /dev/null 2>&1; done
+  wtype -k Return > /dev/null 2>&1
+  sleep 0.6
+  check "combi Ask row: switches to the Ask tab and sends nothing" "1:0" "$n:$(wc -l < "$ASK_LOG")"
+  wtype -k Return > /dev/null 2>&1
+  sleep 1.2
+  got="$(ipc launcher ask | jq -r '"\(.question)|\(.answer)|\(.busy)"')"
+  check "Ask Enter: sends, and the answer streams into the pane" "zzq|zz answer|false" "$got"
+  got="$(jq -r '[.model, .messages[-1].content] | join("|")' "$ASK_LOG" 2> /dev/null)"
+  check "Ask: the question goes to role/assistant" "role/assistant|zzq" "$got"
 else
   warn "skipping the recursive files test (needs wtype and fd)"
 fi

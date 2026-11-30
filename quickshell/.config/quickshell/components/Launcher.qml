@@ -7,7 +7,7 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 import "../config"
 
-// Multi-mode launcher (rofi parity): combi (open windows + apps + threads + clips + run fallback), drun, windows, clipboard, threads, run, files, emoji, glyphs, icons, wallpaper.
+// Multi-mode launcher (rofi parity): combi (open windows + apps + threads + clips + run fallback + ask), drun, windows, clipboard, threads, ask, run, files, emoji, glyphs, icons, wallpaper.
 PanelWindow {
     id: root
     visible: false
@@ -27,12 +27,12 @@ PanelWindow {
         right: true
     }
 
-    property string mode: "combi" // combi | drun | windows | clipboard | threads | run | files | emoji | glyphs | icons | wallpaper
+    property string mode: "combi" // combi | drun | windows | clipboard | threads | ask | run | files | emoji | glyphs | icons | wallpaper
     property string query: ""
     property string folder: Quickshell.env("HOME")
     property var results: []
     // reactive effective mode (for the tab row/placeholder); mirrors effectiveMode()
-    readonly property string activeMode: query.startsWith(">") ? "run" : (query.startsWith("/") || query.startsWith("~")) ? "files" : query.startsWith(":") ? "emoji" : query.startsWith(";") ? "glyphs" : query.startsWith("#") ? "icons" : query.startsWith("!") ? "wallpaper" : query.startsWith("@") ? "windows" : query.startsWith("%") ? "clipboard" : query.startsWith("&") ? "threads" : mode
+    readonly property string activeMode: query.startsWith(">") ? "run" : (query.startsWith("/") || query.startsWith("~")) ? "files" : query.startsWith(":") ? "emoji" : query.startsWith(";") ? "glyphs" : query.startsWith("#") ? "icons" : query.startsWith("!") ? "wallpaper" : query.startsWith("@") ? "windows" : query.startsWith("%") ? "clipboard" : query.startsWith("&") ? "threads" : query.startsWith("?") ? "ask" : mode
 
     // The modes, in tab order, each with the query prefix that also selects it. One list drives
     // the tab row, Tab cycling, and the prefix stripping in selectMode() — they cannot drift.
@@ -62,6 +62,11 @@ PanelWindow {
             name: "threads",
             chord: "&"
         },
+        // a quick question to this host's AI gateway: Enter sends, the answer streams in
+        {
+            name: "ask",
+            chord: "?"
+        },
         {
             name: "run",
             chord: ">"
@@ -88,7 +93,7 @@ PanelWindow {
         }
     ]
     // every character that steers activeMode from the front of the query ("~" is files, as above)
-    readonly property string modePrefixes: ">/~:;#!@%&"
+    readonly property string modePrefixes: ">/~:;#!@%&?"
 
     // ---- lifecycle ----
     function open(m) {
@@ -110,6 +115,7 @@ PanelWindow {
         root.shellFor = "\u0000";
         root.shellPending = "\u0000";
         lastDirProc.running = true; // the folder scope follows where you last ran something
+        askCheckProc.running = true; // local files only, no network: is Ask allowed here
         refresh();
         input.forceActiveFocus();
     }
@@ -274,6 +280,88 @@ PanelWindow {
         if (d < 86400)
             return Math.floor(d / 3600) + "h ago";
         return Math.floor(d / 86400) + "d ago";
+    }
+
+    // ---- Ask: one question to this host's AI gateway, answered in a pane ----
+    // scripts/launcher-ask.sh applies the AI gates (DOTFILES_AI, AI_GATEWAY, DOTFILES_PROFILE)
+    // and streams JSON lines. Nothing is sent until Enter: typing only edits the question, and
+    // combi's "Ask:" row only switches here. The answer stays until the next question, across
+    // opens, so a closed launcher does not lose it.
+    readonly property string askScript: Quickshell.env("HOME") + "/.config/quickshell/scripts/launcher-ask.sh"
+    property bool askOk: false
+    property string askModel: ""
+    property string askBlocked: ""   // why Ask is off here, from --check
+    property string askQuestion: ""
+    property string askAnswer: ""
+    property string askError: ""
+    property bool askBusy: false
+    Process {
+        id: askCheckProc
+        command: [root.askScript, "--check"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let o = {};
+                try {
+                    o = JSON.parse(this.text);
+                } catch (e) {
+                    o = {
+                        ok: false,
+                        error: "launcher-ask.sh gave no answer."
+                    };
+                }
+                root.askOk = o.ok === true;
+                root.askModel = o.model || "";
+                root.askBlocked = o.ok ? "" : (o.error || "Ask is off on this machine.");
+                if (root.visible)
+                    root.refresh();
+            }
+        }
+    }
+    Process {
+        id: askProc
+        stdout: SplitParser {
+            onRead: data => {
+                let o;
+                try {
+                    o = JSON.parse(data);
+                } catch (e) {
+                    return;
+                }
+                if (o.t !== undefined)
+                    root.askAnswer += o.t;
+                else if (o.error && !root.askError.length)
+                    root.askError = o.error;
+            }
+        }
+        onExited: root.askBusy = false
+    }
+    function askSend(q) {
+        if (!q.length || !root.askOk)
+            return;
+        askProc.running = false;
+        root.askQuestion = q;
+        root.askAnswer = "";
+        root.askError = "";
+        root.askBusy = true;
+        askProc.command = [root.askScript, q];
+        askProc.running = true;
+    }
+    // what the pane shows: the answer, or why there is none
+    function askText() {
+        if (!root.askOk)
+            return root.askBlocked.length ? "**Ask is off here.** " + root.askBlocked : "";
+        let t = "";
+        if (root.askQuestion.length)
+            t = "> " + root.askQuestion.replace(/\n/g, " ") + "\n\n";
+        if (root.askAnswer.length)
+            t += root.askAnswer;
+        else if (root.askBusy)
+            t += "*Asking " + root.askModel + "\u2026*";
+        else if (!root.askQuestion.length)
+            t += "*Type a question and press Enter. Model: " + root.askModel + ".*";
+        if (root.askError.length)
+            t += "\n\n**Error:** " + root.askError;
+        return t;
     }
 
     // ---- shell history (atuin), for the run tab and combi's run group ----
@@ -567,7 +655,7 @@ PanelWindow {
     // ---- effective query (strip mode prefix) ----
     function effectiveQuery() {
         let q = query;
-        if (q.startsWith(">") || q.startsWith("/") || q.startsWith("~") || q.startsWith(":") || q.startsWith(";") || q.startsWith("#") || q.startsWith("!") || q.startsWith("@") || q.startsWith("%") || q.startsWith("&"))
+        if (q.startsWith(">") || q.startsWith("/") || q.startsWith("~") || q.startsWith(":") || q.startsWith(";") || q.startsWith("#") || q.startsWith("!") || q.startsWith("@") || q.startsWith("%") || q.startsWith("&") || q.startsWith("?"))
             return q.slice(1).trim();
         return q.trim();
     }
@@ -590,6 +678,8 @@ PanelWindow {
             return "clipboard";
         if (query.startsWith("&"))
             return "threads";
+        if (query.startsWith("?"))
+            return "ask";
         return mode;
     }
 
@@ -968,6 +1058,16 @@ PanelWindow {
             out = out.concat(root.rankGroup(runRows, "run", q));
         }
 
+        // combi's last row: take the typed text to the Ask tab. It does not send.
+        if (m === "combi" && q.length && root.askOk)
+            out.push({
+                kind: "ask",
+                label: "Ask: " + root.effectiveQuery(),
+                sub: "ask " + root.askModel + "  \u00b7  Enter opens the Ask tab, Enter there sends",
+                icon: "",
+                question: root.effectiveQuery()
+            });
+
         if (m === "files") {
             // Handled by FolderListModel below; mirrored into results for uniform nav.
             //
@@ -1322,6 +1422,9 @@ PanelWindow {
                 jump = item.open.where === "rex" ? ["--jump-rex", item.open.rex_session, item.open.block] : ["--jump-tmux", item.open.pane];
             Quickshell.execDetached([root.termScript].concat(jump).concat(jump.length && item.open.where === "rex" ? [] : run));
             close();
+        } else if (item.kind === "ask") {
+            input.text = "?" + item.question;   // the prefix selects the tab; onTextChanged refreshes
+            input.cursorPosition = input.text.length;
         } else if (item.kind === "clip") {
             Quickshell.execDetached(root.clipborgCmd.concat(["copy", String(item.clipId)]));
             close();
@@ -1427,6 +1530,19 @@ PanelWindow {
             });
         }
         return JSON.stringify(out);
+    }
+
+    // The Ask tab's state, for the IPC and the rig: the pane is not a result row.
+    function askJson() {
+        return JSON.stringify({
+            ok: root.askOk,
+            model: root.askModel,
+            blocked: root.askBlocked,
+            busy: root.askBusy,
+            question: root.askQuestion,
+            answer: root.askAnswer,
+            error: root.askError
+        });
     }
 
     // ---- click-away to close ----
@@ -1598,6 +1714,8 @@ PanelWindow {
                                         ? "Search clipboard history  ·  Enter copies"
                                     : root.activeMode === "run"
                                         ? "Run a command  ·  history: " + root.historyScopeLabels[root.historyScope] + " (Ctrl+H)  ·  Shift+Enter runs it the other way"
+                                    : root.activeMode === "ask"
+                                        ? "Ask a question  ·  Enter sends  ·  Ctrl+Y copies the answer"
                                     : root.activeMode === "threads"
                                         ? "Search agent threads  ·  Enter resumes or jumps to an open one  ·  Shift+Enter forks"
                                     : root.activeMode === "wallpaper"
@@ -1623,6 +1741,9 @@ PanelWindow {
                         } else if (e.key === Qt.Key_Up || (e.key === Qt.Key_P && (e.modifiers & Qt.ControlModifier) && !(e.modifiers & Qt.AltModifier))) {
                             list.currentIndex = root.nextSelectable(list.currentIndex, -1);
                             e.accepted = true;
+                        } else if ((e.key === Qt.Key_Return || e.key === Qt.Key_Enter) && root.activeMode === "ask") {
+                            root.askSend(root.effectiveQuery());
+                            e.accepted = true;
                         } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
                             root.activate(root.results[list.currentIndex], (e.modifiers & Qt.ShiftModifier) !== 0);
                             e.accepted = true;
@@ -1631,7 +1752,12 @@ PanelWindow {
                             e.accepted = true;
                         } else if (e.key === Qt.Key_Y && (e.modifiers & Qt.ControlModifier)) {
                             const it = root.results[list.currentIndex];
-                            if (it && it.kind === "run") {
+                            if (root.activeMode === "ask") {
+                                if (root.askAnswer.length) {
+                                    Quickshell.execDetached(["wl-copy", "--", root.askAnswer]);
+                                    root.close();
+                                }
+                            } else if (it && it.kind === "run") {
                                 Quickshell.execDetached(["wl-copy", "--", it.cmd]);
                                 root.close();
                             }
@@ -1650,8 +1776,37 @@ PanelWindow {
                 }
             }
 
+            // the Ask tab's answer, in place of the result list
+            Flickable {
+                id: askPane
+                visible: root.activeMode === "ask"
+                width: parent.width
+                height: parent.height - tabRow.height - header.height - parent.spacing * 2
+                clip: true
+                contentHeight: askBody.implicitHeight + 24
+                // follow the stream while it is coming in
+                onContentHeightChanged: if (root.askBusy)
+                    contentY = Math.max(0, contentHeight - height)
+                TextEdit {
+                    id: askBody
+                    x: 14
+                    y: 12
+                    width: askPane.width - 28
+                    readOnly: true
+                    selectByMouse: true
+                    wrapMode: TextEdit.Wrap
+                    textFormat: TextEdit.MarkdownText
+                    text: root.askText()
+                    color: Theme.fg
+                    selectionColor: Theme.accent
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.fontSize
+                }
+            }
+
             ListView {
                 id: list
+                visible: root.activeMode !== "ask"
                 width: parent.width
                 // derived from the siblings, so adding/resizing a header row can't strand the list
                 height: parent.height - tabRow.height - header.height - parent.spacing * 2

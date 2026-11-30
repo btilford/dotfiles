@@ -74,5 +74,5 @@ machine runs the Rex server only; it becomes usable without change once a Linux 
 ## Ask
 
 **Ask**:
-A question to a language model from the launcher, sent on Enter, whose answer becomes rows.
+A question to a language model from the launcher, sent on Enter, whose answer shows in place of the rows.
 _Avoid_: AI, chat, atuin AI (a different, terminal-only feature)
