@@ -3,7 +3,8 @@
 
 AeroSpace runs [[on-window-detected]] only when a window first appears. This
 reads those rules from ~/.aerospace.toml, moves or floats every matching open
-window, then flattens and balances each workspace that has windows.
+window, tiles any window from a workspace rule that floats, then flattens and balances
+each workspace that has windows.
 
 Usage: aerospace-arrange [--dry-run]
 """
@@ -63,8 +64,13 @@ for w in windows:
             continue
         for cmd in rule.get("run", []):
             parts = cmd.split()
-            if parts[0] == "move-node-to-workspace" and w["workspace"] != parts[-1]:
-                aero("move-node-to-workspace", "--window-id", wid, parts[-1])
+            if parts[0] == "move-node-to-workspace":
+                if w["workspace"] != parts[-1]:
+                    aero("move-node-to-workspace", "--window-id", wid, parts[-1])
+                # An app with a workspace rule tiles. A floating one covers the
+                # tiles, so clicking between them looks like the windows swap.
+                if w["window-layout"] == "floating":
+                    aero("layout", "--window-id", wid, "tiling")
             elif parts[:2] == ["layout", "floating"] and w["window-layout"] != "floating":
                 aero("layout", "--window-id", wid, "floating")
         if not rule.get("check-further-callbacks", False):
