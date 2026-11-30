@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# List the AeroSpace key bindings from the loaded config, one row per binding:
+# mode, key, command. Leader submaps are their own modes.
+#
+# Usage: aerospace-keys [MODE]   e.g. `aerospace-keys main`, `aerospace-keys | fzf`
+set -euo pipefail
+
+command -v aerospace > /dev/null || {
+  echo "aerospace-keys: aerospace is not installed" >&2
+  exit 1
+}
+
+if [[ $# -gt 0 ]]; then
+  modes=("$@")
+else
+  modes=()
+  while IFS= read -r m; do modes+=("$m"); done < <(aerospace config --get mode --keys)
+fi
+
+for m in "${modes[@]}"; do
+  aerospace config --get "mode.$m.binding" --json |
+    jq -r --arg m "$m" 'to_entries[]
+      | [$m, .key, (.value | if type == "array" then join("; ") else . end)]
+      | @tsv'
+done | column -t -s $'\t'
