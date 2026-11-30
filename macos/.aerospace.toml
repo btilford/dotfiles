@@ -234,9 +234,15 @@ alt-ctrl-e = 'move-node-to-workspace 8'
 alt-ctrl-r = 'move-node-to-workspace 9'
 alt-ctrl-b = 'move-node-to-workspace 10'
 
-# Hyprland: SUPER + ALT + h/l move the window to the previous or next workspace.
+# Hyprland: SUPER + ALT + h/l move the window to the previous or next workspace,
+# and j/k move it to workspace 2 or 1.
 alt-ctrl-h = 'move-node-to-workspace --wrap-around prev'
 alt-ctrl-l = 'move-node-to-workspace --wrap-around next'
+alt-ctrl-j = 'move-node-to-workspace 2'
+alt-ctrl-k = 'move-node-to-workspace 1'
+
+# Focus the first empty workspace on this monitor. Hyprland: SUPER + CTRL + down.
+alt-ctrl-down = '''exec-and-forget ws=$(aerospace list-workspaces --monitor focused --empty | head -1); [ -n "$ws" ] && aerospace workspace "$ws"'''
 
 # Workspace cycling. Hyprland: SUPER + Tab and SUPER + SHIFT + Tab.
 alt-tab = 'workspace --wrap-around next'
@@ -264,6 +270,7 @@ alt-w = 'mode window'
 alt-d = 'mode workspace'
 alt-f = 'mode focus'
 alt-t = 'mode time'
+alt-p = 'mode shot'
 
 # NO MACOS EQUIVALENT, so these Hyprland binds are not carried over:
 #   SUPER + Escape        session and power menu (no scriptable macOS dialog)
@@ -277,10 +284,39 @@ alt-t = 'mode time'
 #   SUPER + n             notification submap (quickshell)
 #   SUPER + m             timer submap (quickshell)
 #   SUPER + g             toggle window group (AeroSpace has no groups)
-#   SUPER + CTRL + down   focus the first empty workspace
 #   SUPER + mouse drag    move and resize (AeroSpace has no mouse bindings)
 #   SUPER + scroll        workspace cycling (AeroSpace has no scroll bindings)
 #   XF86 media and brightness keys (macOS handles its own media row)
+
+# ---------------------------------------------------------------------------
+# shot — Hyprland submap `shot-cmd`, leader SUPER + P
+# ---------------------------------------------------------------------------
+# Lowercase opens the capture in Preview to annotate. Shift copies it to the
+# clipboard only: screencapture cannot copy and save in one capture.
+# AeroSpace runs these, so macOS asks once for Screen Recording permission.
+[mode.shot.binding]
+a = ['exec-and-forget screencapture -iP', 'mode main']
+shift-a = ['exec-and-forget screencapture -ic', 'mode main']
+w = [
+  '''exec-and-forget screencapture -oP -l"$(aerospace list-windows --focused --format '%{window-id}')"''',
+  'mode main',
+]
+shift-w = [
+  '''exec-and-forget screencapture -oc -l"$(aerospace list-windows --focused --format '%{window-id}')"''',
+  'mode main',
+]
+m = [
+  '''exec-and-forget screencapture -P -D"$(aerospace list-monitors --focused --format '%{monitor-appkit-nsscreen-screens-id}')"''',
+  'mode main',
+]
+shift-m = [
+  '''exec-and-forget screencapture -c -D"$(aerospace list-monitors --focused --format '%{monitor-appkit-nsscreen-screens-id}')"''',
+  'mode main',
+]
+d = ['exec-and-forget screencapture -iP -T5', 'mode main']
+esc = 'mode main'
+# NO MACOS EQUIVALENT: l (reopen the last capture), f (flameshot) and c call
+# the Linux screenshot script. The Print-key binds have no Mac key to sit on.
 
 # ---------------------------------------------------------------------------
 # open — Hyprland submap `open-cmd`, leader SUPER + o

@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Re-apply the AeroSpace window rules to windows that are already open.
+
+AeroSpace runs [[on-window-detected]] only when a window first appears. This
+reads those rules from ~/.aerospace.toml, moves or floats every matching open
+window, then flattens and balances each workspace that has windows.
+
+Usage: aerospace-arrange [--dry-run]
+"""
+
+import json
+import os
+import shlex
+import subprocess
+import sys
+import tomllib
+
+DRY = "--dry-run" in sys.argv[1:]
+
+
+def aero(*args: str, out: bool = False) -> str:
+    if DRY and not out:
+        print("aerospace", shlex.join(args))
+        return ""
+    r = subprocess.run(["aerospace", *args], capture_output=True, text=True)
+    if r.returncode != 0 and not out:
+        print(f"aerospace {shlex.join(args)}: {r.stderr.strip()}", file=sys.stderr)
+    return r.stdout
+
+
+config = os.environ.get("AEROSPACE_CONFIG", os.path.expanduser("~/.aerospace.toml"))
+with open(config, "rb") as f:
+    rules = tomllib.load(f).get("on-window-detected", [])
+
+windows = json.loads(
+    aero(
+        "list-windows", "--all", "--json",
+        "--format", "%{window-id} %{app-bundle-id} %{workspace} %{window-layout}",
+        out=True,
+    )
+)
+
+for w in windows:
+    wid, app = str(w["window-id"]), w["app-bundle-id"]
+    if w["window-layout"] == "macos_native_fullscreen":
+        print(f"skip {app} {wid}: native fullscreen; exit fullscreen first")
+        continue
+    # AeroSpace applies the first matching rule only, unless it sets check-further-callbacks.
+    for rule in rules:
+        cond = rule.get("if", {})
+        if set(cond) - {"app-id"} or cond.get("app-id") != app:
+            continue
+        for cmd in rule.get("run", []):
+            parts = cmd.split()
+            if parts[0] == "move-node-to-workspace" and w["workspace"] != parts[-1]:
+                aero("move-node-to-workspace", "--window-id", wid, parts[-1])
+            elif parts[:2] == ["layout", "floating"] and w["window-layout"] != "floating":
+                aero("layout", "--window-id", wid, "floating")
+        if not rule.get("check-further-callbacks", False):
+            break
+
+busy = aero("list-workspaces", "--monitor", "all", "--empty", "no", out=True).split()
+for ws in busy:
+    aero("flatten-workspace-tree", "--workspace", ws)
+    aero("balance-sizes", "--workspace", ws)
