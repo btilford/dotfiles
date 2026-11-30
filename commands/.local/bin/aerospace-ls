@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# List AeroSpace workspaces by monitor, with the windows on each, empty ones too.
+# `*` marks the workspace each monitor shows; `>` marks the focused one.
+#
+# Usage: aerospace-ls
+set -euo pipefail
+
+command -v aerospace > /dev/null || {
+  echo "aerospace-ls: aerospace is not installed" >&2
+  exit 1
+}
+
+focused=$(aerospace list-workspaces --focused)
+
+aerospace list-monitors --format $'%{monitor-id}\t%{monitor-name}' |
+  while IFS=$'\t' read -r mid mname; do
+    printf '%s (monitor %s)\n' "$mname" "$mid"
+    visible=$(aerospace list-workspaces --monitor "$mid" --visible)
+    aerospace list-workspaces --monitor "$mid" | sort -n |
+      while read -r ws; do
+        mark=' '
+        [[ $ws == "$visible" ]] && mark='*'
+        [[ $ws == "$focused" ]] && mark='>'
+        windows=$(aerospace list-windows --workspace "$ws" \
+          --format $'%{app-name}\t%{window-title}')
+        if [[ -z $windows ]]; then
+          printf '  %s %-3s (empty)\n' "$mark" "$ws"
+          continue
+        fi
+        first=1
+        while IFS=$'\t' read -r app title; do
+          if ((first)); then
+            printf '  %s %-3s %-18s %.60s\n' "$mark" "$ws" "$app" "$title"
+            first=0
+          else
+            printf '        %-18s %.60s\n' "$app" "$title"
+          fi
+        done <<< "$windows"
+      done
+  done
