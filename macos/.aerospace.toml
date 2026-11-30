@@ -218,18 +218,19 @@ run = ['layout tiling']
 # ---------------------------------------------------------------------------
 [mode.main.binding]
 
-# Focus. Hyprland: SUPER + h/j/k/l.
-alt-h = 'focus left'
-alt-j = 'focus down'
-alt-k = 'focus up'
-alt-l = 'focus right'
+# Focus. Hyprland: SUPER + h/j/k/l. At the workspace edge, focus crosses to the
+# monitor in that direction, as in Hyprland.
+alt-h = 'focus --boundaries all-monitors-outer-frame left'
+alt-j = 'focus --boundaries all-monitors-outer-frame down'
+alt-k = 'focus --boundaries all-monitors-outer-frame up'
+alt-l = 'focus --boundaries all-monitors-outer-frame right'
 
 # Move the focused window. Hyprland keeps this inside the window submap on
 # CTRL + h/j/k/l, and that binding is kept there too.
-alt-shift-h = 'move left'
-alt-shift-j = 'move down'
-alt-shift-k = 'move up'
-alt-shift-l = 'move right'
+alt-shift-h = 'move --boundaries all-monitors-outer-frame left'
+alt-shift-j = 'move --boundaries all-monitors-outer-frame down'
+alt-shift-k = 'move --boundaries all-monitors-outer-frame up'
+alt-shift-l = 'move --boundaries all-monitors-outer-frame right'
 
 # Close. Hyprland: SUPER + Q, and SUPER + SHIFT + Q force-kills the process.
 # AeroSpace cannot kill a process. `--quit-if-last-window` quits the application
