@@ -78,7 +78,7 @@ outer.top = 6
 outer.right = 2
 
 # Workspace-to-monitor pinning. Each monitor owns its own workspaces:
-#   main (32-inch):   1 Brave, 2 terminal, 3 JetBrains IDE, 4 Notion, 5 spare
+#   main (32-inch):   1 Brave, 2 terminal, 3 JetBrains IDE, 4 Notion, 5 utilities
 #   left portrait:    6 Brave, 7 Ladybird
 #   right portrait:   8 Brave, 9 Obsidian
 #   tablet (below):   10 Slack
@@ -117,7 +117,7 @@ outer.right = 2
 # A title can be blank when the window first opens; aerospace-arrange re-checks.
 [[on-window-detected]]
 if.app-id = 'com.brave.Browser'
-if.window-title-regex-substring = '(Gmail|Outlook|Inbox \(| Mail - )'
+if.window-title-regex-substring = '(Gmail|Outlook|Inbox \(| Mail - | - Chat - )'
 run = ['move-node-to-workspace 8']
 
 [[on-window-detected]]
@@ -125,10 +125,11 @@ if.app-id = 'com.brave.Browser'
 if.window-title-regex-substring = 'Meet'
 run = ['move-node-to-workspace 1']
 
-# Any other Brave window opened on the reference workspace stays there.
+# Any other Brave window on a side workspace stays there. Gmail retitles its
+# window when a Chat message arrives, so a title alone cannot hold it on 8.
 [[on-window-detected]]
 if.app-id = 'com.brave.Browser'
-if.workspace = '^6$'
+if.workspace = '^(6|8)$'
 run = ['layout tiling']
 
 [[on-window-detected]]
@@ -164,6 +165,27 @@ run = ['move-node-to-workspace 9']
 [[on-window-detected]]
 if.app-id = 'com.tinyspeck.slackmacgap'
 run = ['move-node-to-workspace 10']
+
+# Utilities go to the spare workspace 5, so workspace 1 holds only Brave.
+[[on-window-detected]]
+if.app-id = 'com.apple.ActivityMonitor'
+run = ['move-node-to-workspace 5']
+
+[[on-window-detected]]
+if.app-id = 'com.apple.systempreferences'
+run = ['move-node-to-workspace 5']
+
+[[on-window-detected]]
+if.app-id = 'com.apple.calculator'
+run = ['move-node-to-workspace 5']
+
+[[on-window-detected]]
+if.app-id = 'com.rippling.client'
+run = ['move-node-to-workspace 5']
+
+[[on-window-detected]]
+if.app-id = 'net.mullvad.vpn'
+run = ['move-node-to-workspace 5']
 
 # Hyprland pins JetBrains Toolbox to workspace 1. Here workspace 3 is the IDE
 # workspace, so the Toolbox goes there.

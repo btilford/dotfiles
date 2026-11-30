@@ -348,7 +348,7 @@ window rules send each application to its workspace:
 
 | Monitor (AeroSpace position) | Workspaces |
 | --- | --- |
-| main 32-inch (`main`) | 1 Brave (Meet, focused work), 2 Rex and Ghostty, 3 JetBrains IDE, 4 Notion, 5 spare |
+| main 32-inch (`main`) | 1 Brave (Meet, focused work), 2 Rex and Ghostty, 3 JetBrains IDE, 4 Notion, 5 utilities (System Settings, Activity Monitor, Calculator, Rippling, Mullvad) |
 | left portrait (1) | 6 Brave (reference docs), 7 Ladybird |
 | right portrait (4) | 8 Brave (work email), 9 Obsidian |
 | tablet below the main screen (3) | 10 Slack |
@@ -356,7 +356,7 @@ window rules send each application to its workspace:
 Brave has a role on each monitor: Google Meet and focused work on 1, reference
 documentation on 6, and work email on 8. AeroSpace sees every Brave window as one
 application, so the rules read the window title: a mail title goes to 8,
-Meet goes to 1, and any other window stays on 6 if you open it there. Otherwise
+Meet goes to 1, and any other window stays on 6 or 8 if it is already there. Otherwise
 it goes to 1. The rules apply only when a window opens, so run
 `aerospace-arrange` to place windows that are already open.
 
