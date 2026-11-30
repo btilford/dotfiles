@@ -77,25 +77,22 @@ outer.bottom = 2
 outer.top = 6
 outer.right = 2
 
-# Workspace-to-monitor pinning.
-#
-# Hyprland pins workspaces 1-10 across four displays through the machine-local
-# MON alias table. The MacBook usually runs one display, where every assignment
-# below is a no-op, so the block stays commented out. To use it, uncomment it.
-# Only the patterns `main` and `secondary` are used here. Never write a monitor
-# name or a panel serial into this file — this repository is public.
-#
-# [workspace-to-monitor-force-assignment]
-# 1 = 'main'
-# 2 = 'secondary'
-# 3 = 'secondary'
-# 4 = 'secondary'
-# 5 = 'main'
-# 6 = 'secondary'
-# 7 = 'secondary'
-# 8 = 'secondary'
-# 9 = 'main'
-# 10 = 'secondary'
+# Workspace-to-monitor pinning, after hyprland/.config/hypr/lua/workspaces.lua.
+# Numbers are AeroSpace monitor positions, left to right. On the 4-panel desk:
+# 1 left portrait, 2 main, 3 second center panel, 4 right portrait. A pattern
+# that matches no monitor pins nothing, so one screen still holds every
+# workspace. Never write a monitor name or serial here: this repo is public.
+[workspace-to-monitor-force-assignment]
+1 = 'main'
+5 = 'main'
+9 = 'main'
+2 = [3, 'secondary']
+6 = [3, 'secondary']
+10 = [3, 'secondary']
+3 = 1
+7 = 1
+4 = 4
+8 = 4
 
 # ---------------------------------------------------------------------------
 # Window rules
@@ -118,6 +115,11 @@ run = ['move-node-to-workspace 1']
 
 [[on-window-detected]]
 if.app-id = 'com.mitchellh.ghostty'
+run = ['move-node-to-workspace 2']
+
+# Rex, the terminal on the work Mac. Same workspace as Ghostty.
+[[on-window-detected]]
+if.app-id = 'com.superlogical.rex'
 run = ['move-node-to-workspace 2']
 
 [[on-window-detected]]

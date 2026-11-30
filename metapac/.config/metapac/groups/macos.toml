@@ -13,12 +13,19 @@
 brew = { repos = [
   "gammons/tap",
   "kevengoncalves/tap",
+  "nikitabobko/tap",
   "shopify/shopify",
 ], packages = [
   "1password-cli",
   "act",
   "actionlint",
   "aerc",
+  # AeroSpace, the tiling window manager. Config in the `macos` stow package at
+  # macos/.aerospace.toml; read macos/README.md before changing a binding.
+  # tap: nikitabobko/tap (repos above). The token is BARE on purpose: the
+  # "nikitabobko/tap/aerospace" form installed, but never matched what metapac
+  # reads back, so `metapac clean` would have uninstalled it.
+  "aerospace",
   "ast-grep",
   "atuin",
   "bat",
@@ -168,6 +175,9 @@ brew = { repos = [
   # so without this the mise backend fails on gcloud and aborts the whole sync.
   # Brew sorts before Mise, so it lands first. Bump it with gcloud's support.
   "python@3.14",
+  # Raycast, the application launcher. It covers two Hyprland binds with no
+  # macOS counterpart: the launcher (SUPER + r) and clipboard history (SUPER + y).
+  "raycast",
   "rbenv",
   "redis",
   "restic",
@@ -197,6 +207,9 @@ brew = { repos = [
   "tree",
   "uv",
   "visidata",
+  # Vorssaint: menu-bar toolkit (keep-awake, system monitor, volume mixer). Its
+  # plist is app-owned; `mise run setup:vorssaint` applies the tracked settings.
+  "vorssaint",
   "w3m",
   "watch",
   "wget",

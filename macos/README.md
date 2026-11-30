@@ -83,20 +83,15 @@ launch, and `start-at-login` takes effect only after it.
 
 ## Installing AeroSpace and Raycast
 
-Both come from metapac, and both are **personal Mac only**. They are declared in
-`metapac/.config/metapac/groups/macos-personal.toml`.
-
-`metapac-hostname-key` appends `DOTFILES_PROFILE` to the macOS key, so that file
-reaches a machine whose `~/.config/dotfiles/local.env` reads
-`DOTFILES_PROFILE=personal`. A Mac with no profile set resolves to plain `macos`
-and gets the shared set only. To install:
+Both come from metapac, and both Macs get them. They are declared in
+`metapac/.config/metapac/groups/macos.toml`, with Vorssaint. To install:
 
 ```sh
 mise run metapac -- sync
 ```
 
 AeroSpace comes from a third-party tap, `nikitabobko/tap`. It is listed in
-`repos` in `macos-personal.toml`, and metapac taps and trusts it itself, so there
+`repos` in `macos.toml`, and metapac taps and trusts it itself, so there
 is no separate step.
 
 Raycast is an ordinary homebrew-cask package. It covers two Hyprland bindings
@@ -344,10 +339,20 @@ AeroSpace workspaces are numbered here, so the Hyprland names (`Main`, `CLI1`,
 `RefLeft`, and the rest) are lost. Workspaces 1 to 5 carry the meaning listed in
 "The keyboard leader depends on `ctrl-1` to `ctrl-5`" above.
 
-`[workspace-to-monitor-force-assignment]` is present but commented out. The
-MacBook usually runs one display, where every assignment is a no-op. Uncomment it
-to use it. Use only the patterns `main` and `secondary`. Never write a monitor
-name or a panel serial into this file. This repository is public.
+`[workspace-to-monitor-force-assignment]` follows the Hyprland pinning. It uses
+`main`, `secondary`, and monitor position numbers (1 is the leftmost), never a
+monitor name or a panel serial, because this repository is public.
+
+| Workspaces | 4 panels | 2 screens | 1 screen |
+| --- | --- | --- | --- |
+| 1, 5, 9 | main | main | the screen |
+| 2, 6, 10 | position 3 | the other screen | the screen |
+| 3, 7 | position 1 (left) | the leftmost screen | the screen |
+| 4, 8 | position 4 (right) | not pinned | the screen |
+
+A pattern that matches no monitor pins nothing, so the laptop screen alone still
+holds every workspace. If you move a panel, run
+`aerospace list-monitors` and change the numbers.
 
 ### Verify the window rules on the machine
 
