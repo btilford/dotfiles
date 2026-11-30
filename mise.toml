@@ -39,7 +39,8 @@ jq = "latest"
 # bundles its own pkl evaluator (pklr), so no pkl CLI is needed here or in CI.
 # Major pinned to the hk.pkl package version: hk 2 cannot evaluate a 1.x config.
 hk = "2"
-"ubi:nushell/nushell" = { version = "latest", exe = "nu" }
+# github backend: mise removed ubi in 2026.11.
+"github:nushell/nushell" = "latest"
 
 # ---------------------------------------------------------------------------
 # CI gates — non-mutating. `mise run lint` runs them all.
