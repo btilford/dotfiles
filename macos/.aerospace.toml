@@ -112,12 +112,24 @@ outer.right = 2
 # The keyboard leader reaches Brave, the terminal, the IDE, Notion and Obsidian
 # on ctrl-1 to ctrl-5, so ctrl-5 goes to workspace 9. Read "The keyboard leader
 # depends on ctrl-1 to ctrl-5" in `macos/README.md` before you change a number.
-# Brave also lives on the first workspace of each side monitor. A new Brave
-# window opened there stays; anywhere else it goes to workspace 1. The first
-# matching rule wins.
+# Brave has a role per monitor: main (1) is Google Meet and focused work, left
+# (6) is reference documentation, right (8) is work email. AeroSpace sees every
+# Brave window as one app, so the title decides. The first matching rule wins.
+# A title can be blank when the window first opens; aerospace-arrange re-checks.
 [[on-window-detected]]
 if.app-id = 'com.brave.Browser'
-if.workspace = '^(6|8)$'
+if.window-title-regex-substring = '(Gmail|Outlook)'
+run = ['move-node-to-workspace 8']
+
+[[on-window-detected]]
+if.app-id = 'com.brave.Browser'
+if.window-title-regex-substring = 'Meet'
+run = ['move-node-to-workspace 1']
+
+# Any other Brave window opened on the reference workspace stays there.
+[[on-window-detected]]
+if.app-id = 'com.brave.Browser'
+if.workspace = '^6$'
 run = ['layout tiling']
 
 [[on-window-detected]]
@@ -135,7 +147,7 @@ run = ['move-node-to-workspace 2']
 
 # JetBrains IDEs. The bundle identifier differs per product, so match the name.
 [[on-window-detected]]
-if.app-name-regex-substring = '^(IntelliJ IDEA|WebStorm|PyCharm|GoLand|Rider|PhpStorm|DataGrip|RustRover|CLion|RubyMine|Android Studio)'
+if.app-name-regex-substring = '^(IntelliJ IDEA|WebStorm|PyCharm|GoLand|Rider|PhpStorm|DataGrip|DataSpell|RustRover|CLion|RubyMine|Android Studio)'
 run = ['move-node-to-workspace 3']
 
 [[on-window-detected]]

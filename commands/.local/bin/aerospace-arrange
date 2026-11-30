@@ -38,6 +38,7 @@ def matches(cond: dict, w: dict) -> bool:
     checks = {
         "app-id": lambda v: w["app-bundle-id"] == v,
         "app-name-regex-substring": lambda v: re.search(v, w["app-name"], re.I),
+        "window-title-regex-substring": lambda v: re.search(v, w["window-title"], re.I),
         "workspace": lambda v: re.search(v, w["workspace"]),
     }
     return bool(cond) and all(k in checks and checks[k](v) for k, v in cond.items())
@@ -46,7 +47,7 @@ def matches(cond: dict, w: dict) -> bool:
 windows = json.loads(
     aero(
         "list-windows", "--all", "--json",
-        "--format", "%{window-id} %{app-bundle-id} %{app-name} %{workspace} %{window-layout}",
+        "--format", "%{window-id} %{app-bundle-id} %{app-name} %{window-title} %{workspace} %{window-layout}",
         out=True,
     )
 )

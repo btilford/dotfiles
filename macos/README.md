@@ -341,13 +341,16 @@ window rules send each application to its workspace:
 
 | Monitor (AeroSpace position) | Workspaces |
 | --- | --- |
-| main 32-inch (`main`) | 1 Brave, 2 Rex and Ghostty, 3 JetBrains IDE, 4 Notion, 5 spare |
-| left portrait (1) | 6 Brave, 7 Ladybird |
-| right portrait (4) | 8 Brave, 9 Obsidian |
+| main 32-inch (`main`) | 1 Brave (Meet, focused work), 2 Rex and Ghostty, 3 JetBrains IDE, 4 Notion, 5 spare |
+| left portrait (1) | 6 Brave (reference docs), 7 Ladybird |
+| right portrait (4) | 8 Brave (work email), 9 Obsidian |
 | tablet below the main screen (3) | 10 Slack |
 
-A new Brave window stays on workspace 6 or 8 when you open it there. Anywhere
-else it goes to workspace 1. The rules apply only when a window opens, so run
+Brave has a role on each monitor: Google Meet and focused work on 1, reference
+documentation on 6, and work email on 8. AeroSpace sees every Brave window as one
+application, so the rules read the window title: Gmail or Outlook goes to 8,
+Meet goes to 1, and any other window stays on 6 if you open it there. Otherwise
+it goes to 1. The rules apply only when a window opens, so run
 `aerospace-arrange` to place windows that are already open.
 
 `[workspace-to-monitor-force-assignment]` uses `main`, `secondary`, and monitor
