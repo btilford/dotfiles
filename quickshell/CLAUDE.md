@@ -38,7 +38,7 @@ clock on the vertical monitors).
 - Launch: apps → `DesktopEntry.execute()`; run → `$SHELL -c cmd` (detached, or in the terminal target)
   (detached/disowned); files → `xdg-open`.
 - Prefixes: `>` run, `/` or `~` files, `:` emoji, `;` glyphs, `#` icons, `!` wallpaper,
-  `@` windows, `%` clipboard, `&` threads. `Tab` cycles modes. Vocabulary: `GLOSSARY.md`.
+  `@` windows, `%` clipboard, `&` threads, `?` ask. `Tab` cycles modes. Vocabulary: `GLOSSARY.md`.
 - **Threads (`&`)**: coding-agent threads from `atuin threads list|search --style ndjson`.
   Subagent threads are hidden (they belong to a parent), search hits fold to one row per
   thread, and a thread whose `host` is not `atuin info`'s host id is marked "other host".
@@ -60,7 +60,20 @@ clock on the vertical monitors).
   **Enter**: a command whose program has a desktop entry with `Terminal=false` runs detached;
   anything else runs in the terminal target in the folder it last ran in, and the window drops
   into `$SHELL` when it ends (`--hold shell`). **Shift+Enter** does the other one, **Ctrl+Y**
-  copies the command.
+  copies the command. History commands run in `$SHELL -c`, the shell they were typed in: `sh
+  -lc` under the qs daemon has no `~/.cargo/bin` or mise shims, so `tde dash` failed there.
+- **Ask tab** (`?`): one question to this host's OpenAI-compatible gateway, answered in a
+  Markdown pane in place of the result list. **Enter** sends; typing never does, and combi's
+  last row (`Ask: <query>`) only switches here. **Ctrl+Y** copies the answer. The answer
+  survives a close until the next question. `scripts/launcher-ask.sh` streams JSON lines and
+  applies the same gates as nvim's `ai.lua`: `DOTFILES_AI=off`, then `AI_GATEWAY` (falls back
+  to `LITELLM_GATEWAY`; unset = off), then `DOTFILES_PROFILE` (`personal` permits a remote
+  gateway, anything else loopback literals only). The daemon's environment has none of these,
+  so the script reads `local.env` and the session secrets cache itself; the environment wins.
+  Model: `LAUNCHER_ASK_MODEL`, default `role/assistant` (the gateway has no `role/chat`). A
+  loopback gateway takes no key; a remote one takes `LAUNCHER_API_KEY` through
+  `dotfiles-secrets`. `--check` makes no network call and runs on every open; when it fails,
+  combi drops the Ask row and the tab says why. `qs ipc call launcher ask` returns the state.
 - **Terminal target**: every action that needs a terminal (thread resume, text files in
   `$EDITOR`) goes through `scripts/launcher-term.sh`, which reads `QS_LAUNCHER_TERMINAL` from
   the qs process environment (`local.env` → environment.d): `ghostty` (default), `tmux` (new
