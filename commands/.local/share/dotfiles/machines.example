@@ -1,0 +1,14 @@
+# Machines `dotfiles-sync` offers to sync. The real file is private — host names
+# are infrastructure disclosure — so it lives in private-dotfiles at
+# dotfiles/.config/dotfiles/machines and is stowed to ~/.config/dotfiles/machines.
+#
+#   <name>  [ssh-destination]
+#
+# The destination defaults to <name>, so an ssh_config alias needs nothing more.
+# The machine whose name matches `hostname -s`, or whose destination is `local`,
+# runs locally without ssh. Every remote one must accept key auth (ssh BatchMode).
+#
+# Personal machines only: the work profile never pulls private-dotfiles.
+desktop     local
+laptop
+mac         me@mac.example
