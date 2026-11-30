@@ -62,6 +62,11 @@ on-focused-monitor-changed = ['move-mouse monitor-lazy-center']
 # disappear from the tiling tree.
 automatically-unhide-macos-hidden-apps = true
 
+# exec-and-forget runs with the login PATH, which lacks Homebrew and the
+# dotfiles commands. The bindings call `aerospace` and the aerospace-* scripts.
+[exec.env-vars]
+PATH = '${HOME}/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:${PATH}'
+
 [key-mapping]
 preset = 'qwerty'
 
@@ -312,6 +317,11 @@ alt-shift-r = 'reload-config'
 
 # File manager. Hyprland: SUPER + E opens yazi in a Ghostty window.
 alt-e = 'exec-and-forget open -na Ghostty --args -e yazi'
+
+# Cycle the focused app's windows across workspaces. Hyprland: SUPER + period
+# and SUPER + SHIFT + period. macOS cmd-` still cycles in recent-use order.
+alt-period = 'exec-and-forget aerospace-cycle-app next'
+alt-shift-period = 'exec-and-forget aerospace-cycle-app prev'
 
 # Mode leaders. Each one matches a Hyprland submap leader.
 alt-o = 'mode open'
