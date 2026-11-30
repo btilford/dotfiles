@@ -34,15 +34,17 @@ config = os.environ.get("AEROSPACE_CONFIG", os.path.expanduser("~/.aerospace.tom
 with open(config, "rb") as f:
     rules = tomllib.load(f).get("on-window-detected", [])
 
-def matches(cond: dict, w: dict) -> bool:
-    """Evaluate the rule conditions this config uses. Any other condition never matches."""
+def matches(cond: dict | str, w: dict) -> bool:
+    """Evaluate the rule conditions this config uses. if = 'true' matches every window; an unknown condition never does."""
+    if cond == "true":
+        return True
     checks = {
         "app-id": lambda v: w["app-bundle-id"] == v,
         "app-name-regex-substring": lambda v: re.search(v, w["app-name"], re.I),
         "window-title-regex-substring": lambda v: re.search(v, w["window-title"], re.I),
         "workspace": lambda v: re.search(v, w["workspace"]),
     }
-    return bool(cond) and all(k in checks and checks[k](v) for k, v in cond.items())
+    return isinstance(cond, dict) and all(k in checks and checks[k](v) for k, v in cond.items())
 
 
 windows = json.loads(
@@ -73,6 +75,8 @@ for w in windows:
                     aero("layout", "--window-id", wid, "tiling")
             elif parts[:2] == ["layout", "floating"] and w["window-layout"] != "floating":
                 aero("layout", "--window-id", wid, "floating")
+            elif parts[:2] == ["layout", "tiling"] and w["window-layout"] == "floating":
+                aero("layout", "--window-id", wid, "tiling")
         if not rule.get("check-further-callbacks", False):
             break
 

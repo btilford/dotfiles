@@ -196,8 +196,9 @@ screen shader.
 
 **Window rules.** `lua/windowrules.lua` is 236 lines. AeroSpace
 `[[on-window-detected]]` can float a window and send it to a workspace, and
-nothing else. Size, position, opacity, blur and animation rules are dropped. Most
-of the Hyprland float list is Linux software, so only five rules carry over.
+nothing else. Size, position, opacity, blur and animation rules are dropped. The
+Hyprland float list is not ported: a last rule with `if = 'true'` tiles every
+window, dialogs included. Press `alt-w t` to float one window by hand.
 
 **Mouse.** AeroSpace has no mouse bindings. `SUPER` plus drag to move, `SUPER +
 SHIFT` plus drag to resize, and `SUPER` plus scroll to change workspace are all
@@ -354,7 +355,7 @@ window rules send each application to its workspace:
 
 Brave has a role on each monitor: Google Meet and focused work on 1, reference
 documentation on 6, and work email on 8. AeroSpace sees every Brave window as one
-application, so the rules read the window title: Gmail or Outlook goes to 8,
+application, so the rules read the window title: a mail title goes to 8,
 Meet goes to 1, and any other window stays on 6 if you open it there. Otherwise
 it goes to 1. The rules apply only when a window opens, so run
 `aerospace-arrange` to place windows that are already open.

@@ -104,9 +104,8 @@ outer.right = 2
 # only "float this window" and "send it to a workspace". Size, position, opacity,
 # blur, border and animation rules have no equivalent and are dropped.
 #
-# Most of the Hyprland float list is Linux software (pavucontrol, blueman,
-# nm-connection-editor, wlogout, rofi, xwaylandvideobridge). Only the rules with a
-# macOS counterpart are ported.
+# The Hyprland float list is not ported: on this Mac every window tiles. Only the
+# workspace assignments carry over.
 #
 # Verify every bundle identifier on the machine with:  aerospace list-apps
 # The keyboard leader reaches Brave, the terminal, the IDE, Notion and Obsidian
@@ -118,7 +117,7 @@ outer.right = 2
 # A title can be blank when the window first opens; aerospace-arrange re-checks.
 [[on-window-detected]]
 if.app-id = 'com.brave.Browser'
-if.window-title-regex-substring = '(Gmail|Outlook)'
+if.window-title-regex-substring = '(Gmail|Outlook|Inbox \(| Mail - )'
 run = ['move-node-to-workspace 8']
 
 [[on-window-detected]]
@@ -166,27 +165,18 @@ run = ['move-node-to-workspace 9']
 if.app-id = 'com.tinyspeck.slackmacgap'
 run = ['move-node-to-workspace 10']
 
-[[on-window-detected]]
-if.app-id = 'com.apple.calculator'
-run = ['layout floating']
-
-[[on-window-detected]]
-if.app-id = 'com.apple.ActivityMonitor'
-run = ['layout floating']
-
-[[on-window-detected]]
-if.app-id = 'com.apple.systempreferences'
-run = ['layout floating']
-
-[[on-window-detected]]
-if.app-id = 'net.mullvad.vpn'
-run = ['layout floating']
-
 # Hyprland pins JetBrains Toolbox to workspace 1. Here workspace 3 is the IDE
-# workspace, so the Toolbox floats there.
+# workspace, so the Toolbox goes there.
 [[on-window-detected]]
 if.app-id = 'com.jetbrains.toolbox'
-run = ['layout floating', 'move-node-to-workspace 3']
+run = ['move-node-to-workspace 3']
+
+# No floating windows: everything else tiles where it opens, dialogs included.
+# This rule has no condition, so it must stay last. Toggle one window with
+# alt-w t when a dialog needs to float.
+[[on-window-detected]]
+if = 'true'
+run = ['layout tiling']
 
 # ---------------------------------------------------------------------------
 # Main mode
