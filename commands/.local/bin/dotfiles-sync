@@ -18,6 +18,18 @@
 # or whose destination is `local`, runs here without ssh. See
 # ~/.local/share/dotfiles/machines.example.
 #
+# Before pulling, remotes of moved forge projects are rewritten on each machine.
+# The rename map is private too (it names the forge host), so it lives beside the
+# machine list as ~/.config/dotfiles/remote-moves, one move per line:
+#
+#   <host>  <old-path>  <new-path>
+#
+# It is read HERE and sent along with the script, so a machine that has not
+# pulled the new map yet is still migrated. Every remote of every clone up to
+# four levels under ~ is checked; a URL changes only when host AND path match
+# exactly, so a GitHub remote with the same owner/name is never touched. See
+# ~/.local/share/dotfiles/remote-moves.example.
+#
 # Local work is never overwritten. Per repo, per machine, the pull is SKIPPED when:
 #   - the checkout is not on the default branch (a feature branch is in progress
 #     — and because every stow link points at the working tree, it is live config)
@@ -39,6 +51,7 @@
 set -uo pipefail
 
 machines_file="${DOTFILES_MACHINES:-${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/machines}"
+moves_file="${DOTFILES_REMOTE_MOVES:-${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/remote-moves}"
 all=0 yes=0 dry=0 list_only=0
 wanted=()
 
@@ -210,6 +223,59 @@ prune_deleted() {
   done
 }
 
+# Rewrite remotes of forge projects that moved. `moves` is "<host> <old> <new>"
+# lines, prepended to this script by the caller. Exact host + path match only.
+migrate_remotes() {
+  [ -n "${moves:-}" ] || return 0
+  local g r rem url rest host path h old new newurl changed=0
+  while IFS= read -r g; do
+    r=${g%/.git}
+    for rem in $(git -C "$r" remote 2> /dev/null); do
+      url=$(git -C "$r" remote get-url "$rem" 2> /dev/null) || continue
+      case "$url" in
+        *://*) # https://host/p, ssh://git@host:22/p
+          rest=${url#*://}
+          rest=${rest#*@}
+          host=${rest%%/*}
+          host=${host%%:*}
+          path=${rest#*/}
+          ;;
+        *@*:*) # git@host:p
+          rest=${url#*@}
+          host=${rest%%:*}
+          path=${rest#*:}
+          ;;
+        *) continue ;;
+      esac
+      path=${path%/}
+      path=${path%.git}
+      while read -r h old new _; do
+        case "$h" in '' | '#'*) continue ;; esac
+        [ "$h" = "$host" ] && [ "$path" = "$old" ] || continue
+        case "$url" in
+          *"$old.git") newurl="${url%"$old.git"}$new.git" ;;
+          *"$old/") newurl="${url%"$old/"}$new" ;;
+          *) newurl="${url%"$old"}$new" ;;
+        esac
+        changed=$((changed + 1))
+        if [ "$dry" = 1 ]; then
+          say "→ ${r#"$HOME"/} ($rem): would move $old -> $new"
+        elif git -C "$r" remote set-url "$rem" "$newurl"; then
+          say "✓ ${r#"$HOME"/} ($rem): $old -> $new"
+        else
+          skip "${r#"$HOME"/} ($rem): set-url failed"
+        fi
+      done << EOF
+$moves
+EOF
+    done
+  done < <(find "$HOME" -maxdepth 4 \( -name .cache -o -name node_modules \
+    -o -name Library -o -name .local -o -name .Trash \) -prune \
+    -o -name .git -type d -print 2> /dev/null)
+  [ "$changed" -eq 0 ] && say "✓ remotes: nothing to move"
+  return 0
+}
+
 pull_repo() {
   local repo=$1 name gd m default branch up ahead behind old dirty
   name=$(basename "$repo")
@@ -326,6 +392,8 @@ restow_repo() {
   [ "$count" -eq 0 ] && say "✓ $name: no package needs re-stowing"
 }
 
+# Remotes first, so the fetch below already uses a moved project's new path.
+migrate_remotes
 for repo in "$HOME/dotfiles" "$HOME/private-dotfiles"; do pull_repo "$repo"; done
 # Pull both first: the two repos stow into the same directories.
 for repo in ${synced[@]+"${synced[@]}"}; do restow_repo "$repo"; done
@@ -333,6 +401,17 @@ for repo in ${synced[@]+"${synced[@]}"}; do restow_repo "$repo"; done
 REMOTE
 
 # ---- run ---------------------------------------------------------------------
+# The rename map travels in the script's own stdin, as a quoted heredoc ahead of
+# it: ssh flattens argv into one string, which would mangle a multi-line value.
+moves_prefix=""
+if [ -r "$moves_file" ]; then
+  moves_prefix="read -r -d '' moves << 'DOTFILES_MOVES_EOF'
+$(grep -Ev '^[[:space:]]*(#|$)' "$moves_file")
+DOTFILES_MOVES_EOF
+"
+fi
+remote_script="$moves_prefix$remote_script"
+
 ok=() bad=()
 for i in "${selected[@]}"; do
   name=${names[$i]} dest=${dests[$i]}

@@ -1,0 +1,13 @@
+# Forge projects that moved, for `dotfiles-sync` to rewrite remotes on every
+# machine. The real file is private — it names the forge host — so it lives in
+# private-dotfiles at dotfiles/.config/dotfiles/remote-moves and is stowed to
+# ~/.config/dotfiles/remote-moves.
+#
+#   <host>  <old-path>  <new-path>
+#
+# Paths have no leading slash and no .git suffix. A remote changes only when its
+# host AND path match a line exactly, in any URL form (https://, ssh://, git@):
+# a GitHub remote with the same owner/repo is never touched. Keep a line for as
+# long as any machine might still hold the old path; a stale line is a no-op.
+git.example.com  me/dotfiles  group/public/dotfiles
+git.example.com  me/private   group/private/private
