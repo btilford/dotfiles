@@ -225,12 +225,12 @@ alt-j = 'focus --boundaries all-monitors-outer-frame down'
 alt-k = 'focus --boundaries all-monitors-outer-frame up'
 alt-l = 'focus --boundaries all-monitors-outer-frame right'
 
-# Move the focused window. Hyprland keeps this inside the window submap on
-# CTRL + h/j/k/l, and that binding is kept there too.
-alt-shift-h = 'move --boundaries all-monitors-outer-frame left'
-alt-shift-j = 'move --boundaries all-monitors-outer-frame down'
-alt-shift-k = 'move --boundaries all-monitors-outer-frame up'
-alt-shift-l = 'move --boundaries all-monitors-outer-frame right'
+# Move the window to the previous or next workspace, or to workspace 2 or 1.
+# Hyprland: SUPER + ALT + h/l/j/k. alt-ctrl holds the directional move instead.
+alt-shift-h = 'move-node-to-workspace --wrap-around prev'
+alt-shift-l = 'move-node-to-workspace --wrap-around next'
+alt-shift-j = 'move-node-to-workspace 2'
+alt-shift-k = 'move-node-to-workspace 1'
 
 # Close. Hyprland: SUPER + Q, and SUPER + SHIFT + Q force-kills the process.
 # AeroSpace cannot kill a process. `--quit-if-last-window` quits the application
@@ -293,12 +293,12 @@ alt-ctrl-e = 'move-node-to-workspace 8'
 alt-ctrl-r = 'move-node-to-workspace 9'
 alt-ctrl-b = 'move-node-to-workspace 10'
 
-# Hyprland: SUPER + ALT + h/l move the window to the previous or next workspace,
-# and j/k move it to workspace 2 or 1.
-alt-ctrl-h = 'move-node-to-workspace --wrap-around prev'
-alt-ctrl-l = 'move-node-to-workspace --wrap-around next'
-alt-ctrl-j = 'move-node-to-workspace 2'
-alt-ctrl-k = 'move-node-to-workspace 1'
+# Move the focused window in a direction, across monitors at the edge. Hyprland
+# does this in the window submap on CTRL + h/j/k/l.
+alt-ctrl-h = 'move --boundaries all-monitors-outer-frame left'
+alt-ctrl-j = 'move --boundaries all-monitors-outer-frame down'
+alt-ctrl-k = 'move --boundaries all-monitors-outer-frame up'
+alt-ctrl-l = 'move --boundaries all-monitors-outer-frame right'
 
 # Step between workspaces. Hyprland uses SUPER + Tab only; these keep ctrl+arrow
 # free for apps.
@@ -314,14 +314,14 @@ alt-shift-tab = 'workspace --wrap-around prev'
 
 # Layout cycle. Hyprland: SUPER + SHIFT + L cycles dwindle, master and scrolling.
 # AeroSpace has only two layouts, so this toggles tiles and accordion. The key
-# moves to alt-slash because alt-shift-l already moves a window to the right.
+# moves to alt-slash because alt-shift-l moves a window to the next workspace.
 alt-slash = 'layout tiles accordion'
 
 # Reload the config. Hyprland: SUPER + SHIFT + R.
 alt-shift-r = 'reload-config'
 
 # Hyprland also locks the session on CTRL + ALT + L. That combination is
-# alt-ctrl-l here, which already moves a window to the next workspace, so the
+# alt-ctrl-l here, which already moves a window to the right, so the
 # lock binding lives only in the `system` mode on `l`.
 
 # File manager. Hyprland: SUPER + E opens yazi in a Ghostty window.
@@ -444,11 +444,11 @@ j = 'focus down'
 k = 'focus up'
 l = 'focus right'
 
-# Move the window inside the tree.
-ctrl-h = 'move left'
-ctrl-j = 'move down'
-ctrl-k = 'move up'
-ctrl-l = 'move right'
+# Move the window in a direction, across monitors at the edge.
+ctrl-h = 'move --boundaries all-monitors-outer-frame left'
+ctrl-j = 'move --boundaries all-monitors-outer-frame down'
+ctrl-k = 'move --boundaries all-monitors-outer-frame up'
+ctrl-l = 'move --boundaries all-monitors-outer-frame right'
 
 # Resize. Hyprland uses 10 pixels for the small step and 100 for the large one.
 # AeroSpace resize units are also pixels.
