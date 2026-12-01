@@ -55,12 +55,25 @@ accordion-padding = 30
 default-root-container-layout = 'tiles'
 default-root-container-orientation = 'auto'
 
+# Per-workspace root layout: 5 accordion, 6-9 vertical tiles, the rest tiles. The table
+# lives in aerospace-ws-layout. A manual alt-slash toggle lasts until you leave.
+exec-on-workspace-change = [
+  '/bin/bash',
+  '-c',
+  'aerospace-ws-layout "$AEROSPACE_FOCUSED_WORKSPACE"',
+]
+
 # Matches the stock sample and keeps the pointer with the focused monitor.
 on-focused-monitor-changed = ['move-mouse monitor-lazy-center']
 
 # Hyprland has no "hide application" concept, so cmd-h must not make a window
 # disappear from the tiling tree.
 automatically-unhide-macos-hidden-apps = true
+
+# exec-and-forget runs with the login PATH, which lacks Homebrew and the
+# dotfiles commands. The bindings call `aerospace` and the aerospace-* scripts.
+[exec.env-vars]
+PATH = '${HOME}/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:${PATH}'
 
 [key-mapping]
 preset = 'qwerty'
@@ -77,25 +90,25 @@ outer.bottom = 2
 outer.top = 6
 outer.right = 2
 
-# Workspace-to-monitor pinning.
-#
-# Hyprland pins workspaces 1-10 across four displays through the machine-local
-# MON alias table. The MacBook usually runs one display, where every assignment
-# below is a no-op, so the block stays commented out. To use it, uncomment it.
-# Only the patterns `main` and `secondary` are used here. Never write a monitor
-# name or a panel serial into this file — this repository is public.
-#
-# [workspace-to-monitor-force-assignment]
-# 1 = 'main'
-# 2 = 'secondary'
-# 3 = 'secondary'
-# 4 = 'secondary'
-# 5 = 'main'
-# 6 = 'secondary'
-# 7 = 'secondary'
-# 8 = 'secondary'
-# 9 = 'main'
-# 10 = 'secondary'
+# Workspace-to-monitor pinning. Each monitor owns its own workspaces:
+#   main (32-inch):   1 Brave, 2 terminal, 3 JetBrains IDE, 4 Notion, 5 utilities
+#   left portrait:    6 Brave, 7 Ladybird
+#   right portrait:   8 Brave, 9 Obsidian
+#   tablet (below):   10 Slack
+# Numbers are AeroSpace monitor positions: 1 left, 2 main, 3 tablet, 4 right. A
+# pattern that matches no monitor pins nothing, so one screen still holds every
+# workspace. Never write a monitor name or serial here: this repo is public.
+[workspace-to-monitor-force-assignment]
+1 = 'main'
+2 = 'main'
+3 = 'main'
+4 = 'main'
+5 = 'main'
+6 = 1
+7 = 1
+8 = 4
+9 = 4
+10 = [3, 'secondary']
 
 # ---------------------------------------------------------------------------
 # Window rules
@@ -104,14 +117,34 @@ outer.right = 2
 # only "float this window" and "send it to a workspace". Size, position, opacity,
 # blur, border and animation rules have no equivalent and are dropped.
 #
-# Most of the Hyprland float list is Linux software (pavucontrol, blueman,
-# nm-connection-editor, wlogout, rofi, xwaylandvideobridge). Only the rules with a
-# macOS counterpart are ported.
+# The Hyprland float list is not ported: on this Mac every window tiles. Only the
+# workspace assignments carry over.
 #
 # Verify every bundle identifier on the machine with:  aerospace list-apps
-# Workspaces 1 to 5 hold one application each, in the order the keyboard leader
-# expects. Read "The keyboard leader depends on ctrl-1 to ctrl-5" in
-# `macos/README.md` before you change a number here.
+# The keyboard leader reaches Brave, the terminal, the IDE, Notion and Obsidian
+# on ctrl-1 to ctrl-5, so ctrl-5 goes to workspace 9. Read "The keyboard leader
+# depends on ctrl-1 to ctrl-5" in `macos/README.md` before you change a number.
+# Brave has a role per monitor: main (1) is Google Meet and focused work, left
+# (6) is reference documentation, right (8) is work email. AeroSpace sees every
+# Brave window as one app, so the title decides. The first matching rule wins.
+# A title can be blank when the window first opens; aerospace-arrange re-checks.
+[[on-window-detected]]
+if.app-id = 'com.brave.Browser'
+if.window-title-regex-substring = '(Gmail|Outlook|Inbox \(| Mail - | - Chat - )'
+run = ['move-node-to-workspace 8']
+
+[[on-window-detected]]
+if.app-id = 'com.brave.Browser'
+if.window-title-regex-substring = 'Meet'
+run = ['move-node-to-workspace 1']
+
+# Any other Brave window on a side workspace stays there. Gmail retitles its
+# window when a Chat message arrives, so a title alone cannot hold it on 8.
+[[on-window-detected]]
+if.app-id = 'com.brave.Browser'
+if.workspace = '^(6|8)$'
+run = ['layout tiling']
+
 [[on-window-detected]]
 if.app-id = 'com.brave.Browser'
 run = ['move-node-to-workspace 1']
@@ -120,55 +153,84 @@ run = ['move-node-to-workspace 1']
 if.app-id = 'com.mitchellh.ghostty'
 run = ['move-node-to-workspace 2']
 
+# Rex, the terminal on the work Mac. Same workspace as Ghostty.
+[[on-window-detected]]
+if.app-id = 'com.superlogical.rex'
+run = ['move-node-to-workspace 2']
+
+# JetBrains IDEs. The bundle identifier differs per product, so match the name.
+[[on-window-detected]]
+if.app-name-regex-substring = '^(IntelliJ IDEA|WebStorm|PyCharm|GoLand|Rider|PhpStorm|DataGrip|DataSpell|RustRover|CLion|RubyMine|Android Studio)'
+run = ['move-node-to-workspace 3']
+
 [[on-window-detected]]
 if.app-id = 'notion.id'
 run = ['move-node-to-workspace 4']
 
 [[on-window-detected]]
+if.app-id = 'org.ladybird.Ladybird'
+run = ['move-node-to-workspace 7']
+
+[[on-window-detected]]
 if.app-id = 'md.obsidian'
+run = ['move-node-to-workspace 9']
+
+[[on-window-detected]]
+if.app-id = 'com.tinyspeck.slackmacgap'
+run = ['move-node-to-workspace 10']
+
+# Utilities go to the spare workspace 5, so workspace 1 holds only Brave.
+[[on-window-detected]]
+if.app-id = 'com.apple.ActivityMonitor'
+run = ['move-node-to-workspace 5']
+
+[[on-window-detected]]
+if.app-id = 'com.apple.systempreferences'
 run = ['move-node-to-workspace 5']
 
 [[on-window-detected]]
 if.app-id = 'com.apple.calculator'
-run = ['layout floating']
+run = ['move-node-to-workspace 5']
 
 [[on-window-detected]]
-if.app-id = 'com.apple.ActivityMonitor'
-run = ['layout floating']
-
-[[on-window-detected]]
-if.app-id = 'com.apple.systempreferences'
-run = ['layout floating']
+if.app-id = 'com.rippling.client'
+run = ['move-node-to-workspace 5']
 
 [[on-window-detected]]
 if.app-id = 'net.mullvad.vpn'
-run = ['layout floating']
+run = ['move-node-to-workspace 5']
 
-# Hyprland pins JetBrains Toolbox to workspace 1. Here workspace 1 holds the
-# browser and workspace 3 is the IDE workspace, so the Toolbox goes to 3. The
-# bundle identifier of the IDE itself differs per product, so verify it with
-# `aerospace list-apps` and add a rule for it beside this one.
+# Hyprland pins JetBrains Toolbox to workspace 1. Here workspace 3 is the IDE
+# workspace, so the Toolbox goes there.
 [[on-window-detected]]
 if.app-id = 'com.jetbrains.toolbox'
-run = ['layout floating', 'move-node-to-workspace 3']
+run = ['move-node-to-workspace 3']
+
+# No floating windows: everything else tiles where it opens, dialogs included.
+# This rule has no condition, so it must stay last. Toggle one window with
+# alt-w t when a dialog needs to float.
+[[on-window-detected]]
+if = 'true'
+run = ['layout tiling']
 
 # ---------------------------------------------------------------------------
 # Main mode
 # ---------------------------------------------------------------------------
 [mode.main.binding]
 
-# Focus. Hyprland: SUPER + h/j/k/l.
-alt-h = 'focus left'
-alt-j = 'focus down'
-alt-k = 'focus up'
-alt-l = 'focus right'
+# Focus. Hyprland: SUPER + h/j/k/l. At the workspace edge, focus crosses to the
+# monitor in that direction, as in Hyprland.
+alt-h = 'focus --boundaries all-monitors-outer-frame left'
+alt-j = 'focus --boundaries all-monitors-outer-frame down'
+alt-k = 'focus --boundaries all-monitors-outer-frame up'
+alt-l = 'focus --boundaries all-monitors-outer-frame right'
 
-# Move the focused window. Hyprland keeps this inside the window submap on
-# CTRL + h/j/k/l, and that binding is kept there too.
-alt-shift-h = 'move left'
-alt-shift-j = 'move down'
-alt-shift-k = 'move up'
-alt-shift-l = 'move right'
+# Move the window to the previous or next workspace, or to workspace 2 or 1.
+# Hyprland: SUPER + ALT + h/l/j/k. alt-ctrl holds the directional move instead.
+alt-shift-h = 'move-node-to-workspace --wrap-around prev'
+alt-shift-l = 'move-node-to-workspace --wrap-around next'
+alt-shift-j = 'move-node-to-workspace 2'
+alt-shift-k = 'move-node-to-workspace 1'
 
 # Close. Hyprland: SUPER + Q, and SUPER + SHIFT + Q force-kills the process.
 # AeroSpace cannot kill a process. `--quit-if-last-window` quits the application
@@ -192,9 +254,10 @@ alt-0 = 'workspace 10'
 # here ever addresses it. The bindings below take the seven shortcuts that used to
 # drive Spaces and point them at AeroSpace workspaces instead.
 #
-# The keyboard leader in `macos.dtsi` sends ctrl-1 to ctrl-5 to reach a desktop,
-# and ctrl-left or ctrl-right to step between them. Nine of its sequences depend
-# on the seven bindings below. Removing one breaks the keyboard.
+# The keyboard leader in `macos.dtsi` sends ctrl-1 to ctrl-5 to reach a desktop.
+# Seven of its sequences depend on the five bindings below. Removing one breaks
+# the keyboard. Its `d n` and `d p` sent ctrl-right and ctrl-left; those moved
+# to alt-ctrl-right and alt-ctrl-left so apps keep ctrl+arrow for text motion.
 #
 # REQUIRED SETUP, or macOS swallows these before AeroSpace sees them. In System
 # Settings > Keyboard > Keyboard Shortcuts > Mission Control, clear every
@@ -204,9 +267,7 @@ ctrl-1 = 'workspace 1'
 ctrl-2 = 'workspace 2'
 ctrl-3 = 'workspace 3'
 ctrl-4 = 'workspace 4'
-ctrl-5 = 'workspace 5'
-ctrl-right = 'workspace --wrap-around next'
-ctrl-left = 'workspace --wrap-around prev'
+ctrl-5 = 'workspace 9'
 
 # Workspaces 11-13. On Linux these are pinned to the XREAL glasses. The glasses
 # are not used with the MacBook, so the workspaces stay unpinned. macOS needs the
@@ -232,9 +293,20 @@ alt-ctrl-e = 'move-node-to-workspace 8'
 alt-ctrl-r = 'move-node-to-workspace 9'
 alt-ctrl-b = 'move-node-to-workspace 10'
 
-# Hyprland: SUPER + ALT + h/l move the window to the previous or next workspace.
-alt-ctrl-h = 'move-node-to-workspace --wrap-around prev'
-alt-ctrl-l = 'move-node-to-workspace --wrap-around next'
+# Move the focused window in a direction, across monitors at the edge. Hyprland
+# does this in the window submap on CTRL + h/j/k/l.
+alt-ctrl-h = 'move --boundaries all-monitors-outer-frame left'
+alt-ctrl-j = 'move --boundaries all-monitors-outer-frame down'
+alt-ctrl-k = 'move --boundaries all-monitors-outer-frame up'
+alt-ctrl-l = 'move --boundaries all-monitors-outer-frame right'
+
+# Step between workspaces. Hyprland uses SUPER + Tab only; these keep ctrl+arrow
+# free for apps.
+alt-ctrl-right = 'workspace --wrap-around next'
+alt-ctrl-left = 'workspace --wrap-around prev'
+
+# Focus the first empty workspace on this monitor. Hyprland: SUPER + CTRL + down.
+alt-ctrl-down = '''exec-and-forget ws=$(aerospace list-workspaces --monitor focused --empty | head -1); [ -n "$ws" ] && aerospace workspace "$ws"'''
 
 # Workspace cycling. Hyprland: SUPER + Tab and SUPER + SHIFT + Tab.
 alt-tab = 'workspace --wrap-around next'
@@ -242,18 +314,23 @@ alt-shift-tab = 'workspace --wrap-around prev'
 
 # Layout cycle. Hyprland: SUPER + SHIFT + L cycles dwindle, master and scrolling.
 # AeroSpace has only two layouts, so this toggles tiles and accordion. The key
-# moves to alt-slash because alt-shift-l already moves a window to the right.
+# moves to alt-slash because alt-shift-l moves a window to the next workspace.
 alt-slash = 'layout tiles accordion'
 
 # Reload the config. Hyprland: SUPER + SHIFT + R.
 alt-shift-r = 'reload-config'
 
 # Hyprland also locks the session on CTRL + ALT + L. That combination is
-# alt-ctrl-l here, which already moves a window to the next workspace, so the
+# alt-ctrl-l here, which already moves a window to the right, so the
 # lock binding lives only in the `system` mode on `l`.
 
 # File manager. Hyprland: SUPER + E opens yazi in a Ghostty window.
 alt-e = 'exec-and-forget open -na Ghostty --args -e yazi'
+
+# Cycle the focused app's windows across workspaces. Hyprland: SUPER + period
+# and SUPER + SHIFT + period. macOS cmd-` still cycles in recent-use order.
+alt-period = 'exec-and-forget aerospace-cycle-app next'
+alt-shift-period = 'exec-and-forget aerospace-cycle-app prev'
 
 # Mode leaders. Each one matches a Hyprland submap leader.
 alt-o = 'mode open'
@@ -262,6 +339,7 @@ alt-w = 'mode window'
 alt-d = 'mode workspace'
 alt-f = 'mode focus'
 alt-t = 'mode time'
+alt-p = 'mode shot'
 
 # NO MACOS EQUIVALENT, so these Hyprland binds are not carried over:
 #   SUPER + Escape        session and power menu (no scriptable macOS dialog)
@@ -275,10 +353,39 @@ alt-t = 'mode time'
 #   SUPER + n             notification submap (quickshell)
 #   SUPER + m             timer submap (quickshell)
 #   SUPER + g             toggle window group (AeroSpace has no groups)
-#   SUPER + CTRL + down   focus the first empty workspace
 #   SUPER + mouse drag    move and resize (AeroSpace has no mouse bindings)
 #   SUPER + scroll        workspace cycling (AeroSpace has no scroll bindings)
 #   XF86 media and brightness keys (macOS handles its own media row)
+
+# ---------------------------------------------------------------------------
+# shot — Hyprland submap `shot-cmd`, leader SUPER + P
+# ---------------------------------------------------------------------------
+# Lowercase opens the capture in Preview to annotate. Shift copies it to the
+# clipboard only: screencapture cannot copy and save in one capture.
+# AeroSpace runs these, so macOS asks once for Screen Recording permission.
+[mode.shot.binding]
+a = ['exec-and-forget screencapture -iP', 'mode main']
+shift-a = ['exec-and-forget screencapture -ic', 'mode main']
+w = [
+  '''exec-and-forget screencapture -oP -l"$(aerospace list-windows --focused --format '%{window-id}')"''',
+  'mode main',
+]
+shift-w = [
+  '''exec-and-forget screencapture -oc -l"$(aerospace list-windows --focused --format '%{window-id}')"''',
+  'mode main',
+]
+m = [
+  '''exec-and-forget screencapture -P -D"$(aerospace list-monitors --focused --format '%{monitor-appkit-nsscreen-screens-id}')"''',
+  'mode main',
+]
+shift-m = [
+  '''exec-and-forget screencapture -c -D"$(aerospace list-monitors --focused --format '%{monitor-appkit-nsscreen-screens-id}')"''',
+  'mode main',
+]
+d = ['exec-and-forget screencapture -iP -T5', 'mode main']
+esc = 'mode main'
+# NO MACOS EQUIVALENT: l (reopen the last capture), f (flameshot) and c call
+# the Linux screenshot script. The Print-key binds have no Mac key to sit on.
 
 # ---------------------------------------------------------------------------
 # open — Hyprland submap `open-cmd`, leader SUPER + o
@@ -337,11 +444,11 @@ j = 'focus down'
 k = 'focus up'
 l = 'focus right'
 
-# Move the window inside the tree.
-ctrl-h = 'move left'
-ctrl-j = 'move down'
-ctrl-k = 'move up'
-ctrl-l = 'move right'
+# Move the window in a direction, across monitors at the edge.
+ctrl-h = 'move --boundaries all-monitors-outer-frame left'
+ctrl-j = 'move --boundaries all-monitors-outer-frame down'
+ctrl-k = 'move --boundaries all-monitors-outer-frame up'
+ctrl-l = 'move --boundaries all-monitors-outer-frame right'
 
 # Resize. Hyprland uses 10 pixels for the small step and 100 for the large one.
 # AeroSpace resize units are also pixels.
@@ -424,7 +531,7 @@ b = ['workspace 1', 'mode main']
 t = ['workspace 2', 'mode main']
 i = ['workspace 3', 'mode main']
 n = ['workspace 4', 'mode main']
-o = ['workspace 5', 'mode main']
+o = ['workspace 9', 'mode main']
 l = ['focus-back-and-forth', 'mode main']
 esc = 'mode main'
 

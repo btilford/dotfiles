@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Apply the default root layout of AeroSpace workspaces. AeroSpace has one
+# global default; this is the per-workspace table, like Hyprland workspace rules.
+# Runs from exec-on-workspace-change and from aerospace-arrange.
+#
+# Usage: aerospace-ws-layout [WORKSPACE...]   (default: the focused workspace)
+set -euo pipefail
+
+layout_for() {
+  case $1 in
+    5) echo h_accordion ;;         # utilities: fixed-size windows overlap as tiles
+    6 | 7 | 8 | 9) echo v_tiles ;; # portrait side monitors stack top to bottom
+    *) echo h_tiles ;;
+  esac
+}
+
+(($# > 0)) || set -- "$(aerospace list-workspaces --focused)"
+for ws in "$@"; do
+  # An empty workspace has no root container to change.
+  [[ -n $(aerospace list-windows --workspace "$ws" --format '%{window-id}') ]] || continue
+  aerospace layout --workspace "$ws" --root "$(layout_for "$ws")" > /dev/null 2>&1 || true
+done

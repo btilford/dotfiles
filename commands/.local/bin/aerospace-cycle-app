@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Focus the next (or previous) window of the focused app, across all workspaces.
+# Order is by workspace, then window id, so it is stable. Hyprland: SUPER + period.
+#
+# Usage: aerospace-cycle-app [next|prev]
+set -euo pipefail
+
+dir=${1:-next}
+read -r app current < <(aerospace list-windows --focused --format '%{app-bundle-id} %{window-id}')
+[[ -n ${app:-} ]] || exit 0
+
+ids=()
+while read -r _ id; do ids+=("$id"); done < <(
+  aerospace list-windows --monitor all --app-bundle-id "$app" \
+    --format '%{workspace} %{window-id}' | sort -k1,1n -k2,2n
+)
+((${#ids[@]} > 1)) || exit 0
+
+for i in "${!ids[@]}"; do
+  [[ ${ids[$i]} == "$current" ]] || continue
+  n=${#ids[@]}
+  if [[ $dir == prev ]]; then j=$(((i - 1 + n) % n)); else j=$(((i + 1) % n)); fi
+  exec aerospace focus --window-id "${ids[$j]}"
+done

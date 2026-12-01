@@ -155,6 +155,12 @@ description = "Create this host's role/* aliases in the local Ollama (per machin
 # old weights and says nothing. Refuses a non-loopback OLLAMA_HOST.
 run = "ollama-role-aliases"
 
+[tasks."setup:vorssaint"]
+description = "Write the tracked Vorssaint settings with defaults write (macOS, per machine)"
+# Vorssaint rewrites its plist, so stow cannot own it. Pass -- --capture after a
+# change in the app, or -- --check to list drift.
+run = "./mise-scripts/setup-vorssaint.sh"
+
 [tasks."setup:openrig"]
 description = "Install OpenRig under node 24 and apply safe config — never runs `rig setup` (per machine)"
 # `rig setup` writes through the stowed ~/.tmux.conf into this repo and lowers

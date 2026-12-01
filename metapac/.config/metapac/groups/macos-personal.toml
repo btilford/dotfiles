@@ -9,37 +9,11 @@
 # want belongs in macos.toml, and anything both platforms want belongs in
 # core.toml.
 
-brew = { repos = [
-  "nikitabobko/tap",
-], packages = [
-  # AeroSpace, the tiling window manager. Config in the `macos` stow package at
-  # macos/.aerospace.toml; read macos/README.md before changing a binding.
-  #
-  # THIRD-PARTY TAP: nikitabobko/tap, declared in `repos` above, which metapac
-  # taps and trusts itself. The token is BARE on purpose. The earlier
-  # "nikitabobko/tap/aerospace" form installed fine but never matched what
-  # metapac reads back (`aerospace` + a repo), so `metapac unmanaged` listed it
-  # and `metapac clean` would have uninstalled it.
-  #
-  # Personal only: AeroSpace takes over the keymap and replaces native macOS
-  # Spaces outright, which is not a change to make on a managed work machine.
-  "aerospace",
-  # Raycast, the application launcher. homebrew-cask core, no tap.
-  #
-  # macOS has Spotlight on cmd-space already, so this is a preference rather than
-  # a gap. It pairs with AeroSpace: neither the Hyprland launcher bind
-  # (SUPER + r, rofi or quickshell) nor its clipboard-history bind has a macOS
-  # counterpart, and Raycast covers both.
-  "raycast",
+brew = { packages = [
   # Discord desktop client. homebrew-cask core, no tap. Arch has it in
   # desktop-arch.toml alongside discordo-git (a TUI client), which has no brew
   # package, so the Mac gets the desktop client only.
   "discord",
-  # Vorssaint: menu-bar toolkit (keep-awake, system monitor, volume mixer).
-  # homebrew-cask core, no tap. Installed by hand on this Mac before metapac
-  # ran, then declared so `metapac clean` keeps it. NOT CONFIGURED YET — its
-  # settings are not tracked anywhere; decide where they belong when it is set up.
-  "vorssaint",
   # Obsidian, for the personal vault. homebrew-cask core, no tap.
   "obsidian",
   # Syncthing carries the vault to this Mac: it shares ~/Documents with the Arch

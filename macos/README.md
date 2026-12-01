@@ -83,20 +83,15 @@ launch, and `start-at-login` takes effect only after it.
 
 ## Installing AeroSpace and Raycast
 
-Both come from metapac, and both are **personal Mac only**. They are declared in
-`metapac/.config/metapac/groups/macos-personal.toml`.
-
-`metapac-hostname-key` appends `DOTFILES_PROFILE` to the macOS key, so that file
-reaches a machine whose `~/.config/dotfiles/local.env` reads
-`DOTFILES_PROFILE=personal`. A Mac with no profile set resolves to plain `macos`
-and gets the shared set only. To install:
+Both come from metapac, and both Macs get them. They are declared in
+`metapac/.config/metapac/groups/macos.toml`, with Vorssaint. To install:
 
 ```sh
 mise run metapac -- sync
 ```
 
 AeroSpace comes from a third-party tap, `nikitabobko/tap`. It is listed in
-`repos` in `macos-personal.toml`, and metapac taps and trusts it itself, so there
+`repos` in `macos.toml`, and metapac taps and trusts it itself, so there
 is no separate step.
 
 Raycast is an ordinary homebrew-cask package. It covers two Hyprland bindings
@@ -201,8 +196,9 @@ screen shader.
 
 **Window rules.** `lua/windowrules.lua` is 236 lines. AeroSpace
 `[[on-window-detected]]` can float a window and send it to a workspace, and
-nothing else. Size, position, opacity, blur and animation rules are dropped. Most
-of the Hyprland float list is Linux software, so only five rules carry over.
+nothing else. Size, position, opacity, blur and animation rules are dropped. The
+Hyprland float list is not ported: a last rule with `if = 'true'` tiles every
+window, dialogs included. Press `alt-w t` to float one window by hand.
 
 **Mouse.** AeroSpace has no mouse bindings. `SUPER` plus drag to move, `SUPER +
 SHIFT` plus drag to resize, and `SUPER` plus scroll to change workspace are all
@@ -251,20 +247,26 @@ Nine of them reach a desktop by sending `ctrl-1` to `ctrl-5`, `ctrl-left` or
 | `f t` | `ctrl-2` | Focus the terminal |
 | `f i` | `ctrl-3` | Focus the IDE |
 | `f n` | `ctrl-4` | Focus Notion |
-| `f o` | `ctrl-5` | Focus Obsidian |
-| `d 1` to `d 5` | `ctrl-1` to `ctrl-5` | Go to a desktop by number |
-| `d n` | `ctrl-right` | Next desktop |
-| `d p` | `ctrl-left` | Previous desktop |
+| `f o` | `ctrl-5` | Focus Obsidian (workspace 9) |
+| `d 1` to `d 5` | `ctrl-1` to `ctrl-5` | Go to a desktop by number (`d 5` goes to 9) |
+| `d n` | `ctrl-right` | Next desktop (broken, see below) |
+| `d p` | `ctrl-left` | Previous desktop (broken, see below) |
 
 Those sequences were written for native macOS Spaces. AeroSpace wins over native
 Spaces, so every `ctrl-N` sequence would stop working the moment AeroSpace takes
 over.
 
-`.aerospace.toml` therefore binds `ctrl-1` to `ctrl-5`, `ctrl-left` and
-`ctrl-right` to the matching AeroSpace workspaces. The firmware needs no change.
-**Do not remove those seven bindings.** Removing one breaks the keyboard.
+`.aerospace.toml` therefore binds `ctrl-1` to `ctrl-5` to the matching AeroSpace
+workspaces. **Do not remove those five bindings.** Removing one breaks the
+keyboard.
 
-macOS must not eat those seven shortcuts first. Read "Native Spaces do not exist"
+`ctrl-left` and `ctrl-right` are not bound. AeroSpace takes a binding from every
+app, and terminals and editors use ctrl+arrow to move by word. Workspace
+next and previous are on `alt-ctrl-right` and `alt-ctrl-left` instead, so
+`d n` and `d p` do nothing until `macos.dtsi` sends those. That change belongs in
+the `zmk-config` repository.
+
+macOS must not eat these shortcuts first. Read "Native Spaces do not exist"
 below for the setting to clear.
 
 The workspace order is fixed, and `[[on-window-detected]]` rules keep each
@@ -276,9 +278,9 @@ application on its own workspace:
 | 2 | Terminal |
 | 3 | IDE |
 | 4 | Notion |
-| 5 | Obsidian |
+| 9 | Obsidian (`ctrl-5`) |
 
-The `focus` mode uses the same five letters and switches to the same five
+The `focus` mode uses the same five letters and switches to the same
 workspaces, so `alt-f b` and the firmware sequence `f b` do the same thing.
 
 AeroSpace workspaces keep their numbers rather than application names, so that
@@ -341,13 +343,34 @@ three workspaces are present but unpinned. macOS needs the `fn` key for the
 function row unless the keyboard preference is changed.
 
 AeroSpace workspaces are numbered here, so the Hyprland names (`Main`, `CLI1`,
-`RefLeft`, and the rest) are lost. Workspaces 1 to 5 carry the meaning listed in
-"The keyboard leader depends on `ctrl-1` to `ctrl-5`" above.
+`RefLeft`, and the rest) are lost. Each monitor owns its own workspaces, and
+window rules send each application to its workspace:
 
-`[workspace-to-monitor-force-assignment]` is present but commented out. The
-MacBook usually runs one display, where every assignment is a no-op. Uncomment it
-to use it. Use only the patterns `main` and `secondary`. Never write a monitor
-name or a panel serial into this file. This repository is public.
+| Monitor (AeroSpace position) | Workspaces |
+| --- | --- |
+| main 32-inch (`main`) | 1 Brave (Meet, focused work), 2 Rex and Ghostty, 3 JetBrains IDE, 4 Notion, 5 utilities (System Settings, Activity Monitor, Calculator, Rippling, Mullvad) |
+| left portrait (1) | 6 Brave (reference docs), 7 Ladybird |
+| right portrait (4) | 8 Brave (work email), 9 Obsidian |
+| tablet below the main screen (3) | 10 Slack |
+
+Brave has a role on each monitor: Google Meet and focused work on 1, reference
+documentation on 6, and work email on 8. AeroSpace sees every Brave window as one
+application, so the rules read the window title: a mail title goes to 8,
+Meet goes to 1, and any other window stays on 6 or 8 if it is already there. Otherwise
+it goes to 1. The rules apply only when a window opens, so run
+`aerospace-arrange` to place windows that are already open.
+
+AeroSpace has one global default layout. `aerospace-ws-layout` holds the
+per-workspace table, and `exec-on-workspace-change` applies it on every switch:
+workspace 5 is accordion, 6 to 9 (portrait) are vertical tiles, and the rest are
+horizontal tiles. A manual `alt-slash` toggle lasts until you leave the workspace.
+
+`[workspace-to-monitor-force-assignment]` uses `main`, `secondary`, and monitor
+position numbers (1 is the leftmost), never a monitor name or a panel serial,
+because this repository is public. A pattern that matches no monitor pins
+nothing, so the laptop screen alone still holds every workspace. With fewer
+panels the position numbers shift. If you move a panel, run
+`aerospace list-monitors` and change the numbers.
 
 ### Verify the window rules on the machine
 

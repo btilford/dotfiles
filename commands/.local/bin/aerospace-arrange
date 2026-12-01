@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Re-apply the AeroSpace window rules to windows that are already open.
+
+AeroSpace runs [[on-window-detected]] only when a window first appears. This
+reads those rules from ~/.aerospace.toml, moves or floats every matching open
+window, tiles any window from a workspace rule that floats, then flattens and balances
+each workspace that has windows and applies its default layout.
+
+Usage: aerospace-arrange [--dry-run]
+"""
+
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import tomllib
+
+DRY = "--dry-run" in sys.argv[1:]
+
+
+def aero(*args: str, out: bool = False) -> str:
+    if DRY and not out:
+        print("aerospace", shlex.join(args))
+        return ""
+    r = subprocess.run(["aerospace", *args], capture_output=True, text=True)
+    if r.returncode != 0 and not out:
+        print(f"aerospace {shlex.join(args)}: {r.stderr.strip()}", file=sys.stderr)
+    return r.stdout
+
+
+config = os.environ.get("AEROSPACE_CONFIG", os.path.expanduser("~/.aerospace.toml"))
+with open(config, "rb") as f:
+    rules = tomllib.load(f).get("on-window-detected", [])
+
+def matches(cond: dict | str, w: dict) -> bool:
+    """Evaluate the rule conditions this config uses. if = 'true' matches every window; an unknown condition never does."""
+    if cond == "true":
+        return True
+    checks = {
+        "app-id": lambda v: w["app-bundle-id"] == v,
+        "app-name-regex-substring": lambda v: re.search(v, w["app-name"], re.I),
+        "window-title-regex-substring": lambda v: re.search(v, w["window-title"], re.I),
+        "workspace": lambda v: re.search(v, w["workspace"]),
+    }
+    return isinstance(cond, dict) and all(k in checks and checks[k](v) for k, v in cond.items())
+
+
+windows = json.loads(
+    aero(
+        "list-windows", "--all", "--json",
+        "--format", "%{window-id} %{app-bundle-id} %{app-name} %{window-title} %{workspace} %{window-layout}",
+        out=True,
+    )
+)
+
+for w in windows:
+    wid, app = str(w["window-id"]), w["app-bundle-id"]
+    if w["window-layout"] == "macos_native_fullscreen":
+        print(f"skip {app} {wid}: native fullscreen; exit fullscreen first")
+        continue
+    # AeroSpace applies the first matching rule only, unless it sets check-further-callbacks.
+    for rule in rules:
+        if not matches(rule.get("if", {}), w):
+            continue
+        for cmd in rule.get("run", []):
+            parts = cmd.split()
+            if parts[0] == "move-node-to-workspace":
+                if w["workspace"] != parts[-1]:
+                    aero("move-node-to-workspace", "--window-id", wid, parts[-1])
+                # An app with a workspace rule tiles. A floating one covers the
+                # tiles, so clicking between them looks like the windows swap.
+                if w["window-layout"] == "floating":
+                    aero("layout", "--window-id", wid, "tiling")
+            elif parts[:2] == ["layout", "floating"] and w["window-layout"] != "floating":
+                aero("layout", "--window-id", wid, "floating")
+            elif parts[:2] == ["layout", "tiling"] and w["window-layout"] == "floating":
+                aero("layout", "--window-id", wid, "tiling")
+        if not rule.get("check-further-callbacks", False):
+            break
+
+busy = aero("list-workspaces", "--monitor", "all", "--empty", "no", out=True).split()
+for ws in busy:
+    aero("flatten-workspace-tree", "--workspace", ws)
+    aero("balance-sizes", "--workspace", ws)
+
+# Per-workspace default layouts.
+if DRY:
+    print("aerospace-ws-layout", *busy)
+else:
+    subprocess.run(["aerospace-ws-layout", *busy], check=False)
