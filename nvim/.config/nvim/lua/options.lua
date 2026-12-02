@@ -1,4 +1,64 @@
 local o = vim.o
+
+-- WSL: talk to the Windows clipboard directly, because the X/Wayland route is
+-- conditional on a display that is often not there.
+--
+-- Provider autodetect finds xsel, since WSLg ships an X server, and that works
+-- in a shell launched from the GUI. It fails the moment $DISPLAY is absent:
+--
+--   clipboard: No provider. Try ":checkhealth" or ":h clipboard".
+--
+-- on every `"+` access. Reproduced on glacial 2026-12-01 with one nvim build —
+-- DISPLAY set, xsel works; DISPLAY unset, that error — and "unset" is the normal
+-- state in a tmux server started before WSLg, a plain `ssh` into WSL (how
+-- dotfiles-sync arrives), and any systemd user unit. `:checkhealth` reports the
+-- provider as OK either way, because it is only asked whether a binary exists.
+--
+-- clip.exe and powershell.exe need no display at all: they are Windows binaries
+-- reached over the interop PATH, so this works in every one of those contexts.
+--
+-- win32yank.exe is preferred when present, purely on cost: measured here,
+-- clip.exe copies in 42ms while a PowerShell paste is 285ms, and `unnamedplus`
+-- below means every yank pays the copy. It is winget's `equalsraf.win32yank`,
+-- so it belongs in the Windows package list — nothing apt can install puts it on
+-- WSL's PATH.
+--
+-- cache_enabled = 0 is a correctness choice, measured rather than copied from a
+-- recipe. With it at 1, a register read after nvim's own copy returns nvim's
+-- value even when the Windows clipboard has changed underneath (verified: it
+-- answered "from-nvim" where the real clipboard held "changed-in-windows"). At 0
+-- both cases read the real clipboard, and the price is one process per paste.
+--
+-- UTF-8 survives the clip.exe/Get-Clipboard round trip on Windows 11 — verified
+-- with "héllo → ü ✓" — and the CR strip below is what keeps every pasted line
+-- from ending in ^M, since Get-Clipboard emits CRLF.
+if vim.fn.has("wsl") == 1 then
+  if vim.fn.executable("win32yank.exe") == 1 then
+    local copy = { "win32yank.exe", "-i", "--crlf" }
+    local paste = { "win32yank.exe", "-o", "--lf" }
+    vim.g.clipboard = {
+      name = "win32yank",
+      copy = { ["+"] = copy, ["*"] = copy },
+      paste = { ["+"] = paste, ["*"] = paste },
+      cache_enabled = 0,
+    }
+  elseif vim.fn.executable("clip.exe") == 1 and vim.fn.executable("powershell.exe") == 1 then
+    local paste = {
+      "powershell.exe",
+      "-NoProfile",
+      "-NoLogo",
+      "-Command",
+      [[[Console]::Out.Write($(Get-Clipboard -Raw).tostring().replace("`r", ""))]],
+    }
+    vim.g.clipboard = {
+      name = "wsl-interop",
+      copy = { ["+"] = { "clip.exe" }, ["*"] = { "clip.exe" } },
+      paste = { ["+"] = paste, ["*"] = paste },
+      cache_enabled = 0,
+    }
+  end
+end
+
 -- Sync clipboard between OS and Neovim.
 --  Schedule the setting after `UiEnter` because it can increase startup-time.
 --  Remove this option if you want your OS clipboard to remain independent.
