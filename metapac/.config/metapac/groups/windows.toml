@@ -1,0 +1,65 @@
+# windows — the Windows 11 side of glacial (host key: windows).
+#
+# Scope is what a Windows program reads or runs: GUI apps, the Windows-side CLI
+# that WSL reaches over the interop PATH, and the two tools the dotfiles
+# themselves need here. Everything else — the shells, the editor, the dev
+# toolchain — belongs to the `wsl-ubuntu` key, and giving one tool class two
+# owners is what the "one owner per tool class" rule in CLAUDE.md forbids.
+#
+# NEVER RUN `metapac clean` ON WINDOWS.
+#
+# That is not caution, it is a property of winget: unlike pacman (`-Qe`) and apt
+# (`apt-mark showmanual`), **winget has no explicit-vs-dependency distinction**.
+# `winget list` returns runtimes and redistributables alongside applications —
+# on this host that is Microsoft.VCRedist.*, Microsoft.VCLibs.*,
+# Microsoft.UI.Xaml.*, Microsoft.DotNet.*, Microsoft.AppInstaller,
+# Microsoft.Edge, Microsoft.365Copilot, Nvidia.PhysX — several of them installed
+# more than once at different versions, side by side, by whatever pulled them in.
+# Declaring that set would be declaring other packages' dependencies, and pinning
+# them would fight every update. So they are left undeclared, which means
+# `metapac unmanaged` is EXPECTED to be noisy here and `clean` would offer to
+# uninstall the Visual C++ runtime. The Arch bootstrap trick of "declare the
+# explicit set as-is so unmanaged reports clean" has no winget equivalent.
+#
+# A package ID is the `Id` column of `winget list --source winget`, and it is
+# what metapac matches on — not the display name.
+
+winget = { packages = [
+  # ── the dotfiles' own needs ──
+  # mise: plan step 11 activates it in the pwsh $PROFILE and puts its shims on
+  # PATH for GUI apps. winget rather than the official PowerShell installer, so
+  # there is exactly one owner (plan decision 5).
+  "jdx.mise",
+  # win32yank: nvim's WSL clipboard provider prefers it and falls back to
+  # clip.exe + powershell.exe, which pays a PowerShell start (285ms measured) per
+  # paste. Nothing apt can install puts it on WSL's PATH, so this list is its
+  # only possible owner. See nvim/.config/nvim/lua/options.lua.
+  "equalsraf.win32yank",
+  # Git for Windows: WSL git reaches its credential manager over interop for the
+  # self-hosted forge (the helper path lives in the untracked ~/.gitconfig.local
+  # on both sides), so this is load-bearing for WSL too, not just for Windows.
+  "Git.Git",
+  "GLab.GLab",
+  "Microsoft.PowerShell",
+  "Microsoft.WSL",
+  "astral-sh.uv",
+
+  # ── applications ──
+  "7zip.7zip",
+  "Anthropic.Claude",
+  "BillStewart.SyncthingWindowsSetup",
+  "Element.Element",
+  "Obsidian.Obsidian",
+  "Ollama.Ollama",
+  "Podman.CLI",
+  "RedHat.Podman-Desktop",
+  "SoftFever.OrcaSlicer",
+  "Valve.Steam",
+
+  # ── hardware / diagnostics ──
+  # DisplayLink's driver is a winget package rather than a Windows Update one, so
+  # a fresh install of this machine needs it declared somewhere.
+  "DisplayLink.GraphicsDriver",
+  "CPUID.CPU-Z.ROG",
+  "FinalWire.AIDA64.Extreme",
+] }
