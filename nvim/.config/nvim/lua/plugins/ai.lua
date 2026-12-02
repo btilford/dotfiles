@@ -1,60 +1,13 @@
--- A WORK MACHINE MUST NOT REACH THE HOMELAB GATEWAY. This is a hard
--- requirement, not a preference: that gateway, its models and its hostnames
--- must not be contacted from, or named on, the work laptop.
---
--- The gate tests the ENDPOINT, not the machine's identity. A profile check
--- answers "whose laptop is this", which is the wrong question — what matters is
--- where the buffer text goes. An endpoint on this host's loopback is safe
--- anywhere; a remote one is not, whatever the profile says. Keying on the
--- profile also made "work" mean "no AI at all", which blocks the supported
--- case: an inference server running on the work machine itself.
---
--- Three variables, in order of authority:
---
---   DOTFILES_AI=off   kill switch. Nothing loads, whatever else is set.
---   AI_GATEWAY        this host's OpenAI-compatible endpoint. Falls back to
---                     LITELLM_GATEWAY so the homelab keeps working unchanged.
---   DOTFILES_PROFILE  "personal" permits a remote gateway. Anything else, or
---                     unset, permits loopback only.
---
--- Absence of a gateway means OFF, never "try somewhere else". That rule is why
--- the inferred gate it replaced was harmful:
---
---   local litellm = vim.env.LITELLM_GATEWAY or "http://localhost:4000"
---
--- With the variable unset it disabled nothing — it loaded every adapter pointed
--- at localhost:4000, so the plugins appeared installed and failed only at the
--- moment of use, looking like a network fault rather than a machine that was
--- never meant to have them. Same rule as the empty ATUIN_* variables in the
--- repo CLAUDE.md.
-local gateway = vim.env.AI_GATEWAY or vim.env.LITELLM_GATEWAY
-
--- Loopback literals only. A hostname that merely resolves to 127.0.0.1 today is
--- not the same guarantee — DNS can move, and this decides whether work code
--- leaves the machine.
-local function is_loopback(url)
-  if not url then
-    return false
-  end
-  -- Bracketed IPv6 first: "[^/:]+" would otherwise stop at the first colon of
-  -- "[::1]" and return "[", which is truthy and short-circuits the `or`.
-  local host = url:match("^https?://%[([^%]]+)%]") or url:match("^https?://([^/:]+)")
-  return host == "127.0.0.1" or host == "localhost" or host == "::1"
-end
-
-local local_ai
-if vim.env.DOTFILES_AI == "off" or gateway == nil or gateway == "" then
-  local_ai = false
-elseif (vim.env.DOTFILES_PROFILE or "work") == "personal" then
-  local_ai = true
-else
-  local_ai = is_loopback(gateway)
-end
-
--- Named for the variable that supplies it, not for whatever happens to be
--- serving: LiteLLM on the homelab, Ollama on a laptop. The adapters below only
--- load when local_ai is true, so this is never nil at a use site.
-local litellm = gateway
+-- Whether AI loads here at all, and against which endpoint, is decided by
+-- lua/ai-gate.lua — read it first. The rule is a work-machine safety boundary,
+-- and it lives in its own module because plugins/blink.lua needs the same
+-- answer for the minuet completion source.
+-- `ai.enabled`, `ai.gateway` and `ai.is_loopback` are the module's whole surface,
+-- and all three are used below. The two aliases exist so the hundreds of lines of
+-- plugin spec after this point read as they did when the gate lived here.
+local ai = require("ai-gate")
+local local_ai = ai.enabled
+local litellm = ai.gateway
 
 -- The API key is NOT read from the environment. Nothing exports it, nothing
 -- caches it to disk, and no shell calls infisical at startup — see
@@ -99,7 +52,7 @@ local function neovim_api_key()
   -- and on a machine with no Infisical access this would otherwise buy a 60s
   -- error cooldown, plus an error toast, for a credential nothing wants. The
   -- adapters require a non-nil value, hence a placeholder rather than nil.
-  if is_loopback(gateway) then
+  if ai.is_loopback(ai.gateway) then
     return "local"
   end
 
@@ -395,7 +348,7 @@ return {
       -- error rather than quietly answering from something a quarter the size —
       -- a silent downgrade on agent work is the worse outcome. Inline edits use
       -- role/completion and work normally.
-      if is_loopback(gateway) then
+      if ai.is_loopback(ai.gateway) then
         vim.notify(
           "chat and agent need role/reasoning, which this host does not serve.\n"
             .. "Inline edits and minuet completion are unaffected.",
@@ -447,8 +400,8 @@ return {
         -- These are a floor, not a target: too low and every keystroke burns a
         -- request the next keystroke discards, which on a laptop is battery and
         -- heat rather than someone else's GPU.
-        throttle = is_loopback(gateway) and 400 or 1000,
-        debounce = is_loopback(gateway) and 150 or 400,
+        throttle = ai.is_loopback(ai.gateway) and 400 or 1000,
+        debounce = ai.is_loopback(ai.gateway) and 150 or 400,
         notify = false,
         virtualtext = {
           auto_trigger_ft = {},
