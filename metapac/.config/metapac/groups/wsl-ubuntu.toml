@@ -40,7 +40,12 @@ apt = { packages = [
   "libattr1",
   "ncurses-base",
   "ncurses-bin",
-  "neovim",
+  # NOT neovim. It was in the apt-mark showmanual set of the fresh install, but
+  # Ubuntu 26.04 ships 0.11.6 and nvim-treesitter needs 0.12 — so no parser
+  # installed and :checkhealth failed on markdown, regex and rainbow-delimiters.
+  # nvim now comes from mise below (0.12.6, same release fwd runs). Removing the
+  # line here is what makes `metapac clean` offer to uninstall the apt copy;
+  # until then: sudo apt remove neovim.
   "openssh-server",
   "podman",
   "rust-coreutils",
@@ -57,6 +62,15 @@ apt = { packages = [
   "git",
   "curl",
   "ca-certificates",
+  # ── nvim ──
+  # sqlite3: :checkhealth wants the CLI present.
+  "sqlite3",
+  # lua-check (the binary is `luacheck`): `mise run lint:lua` FAILS rather than
+  # skips when it is absent, so without this the repo's own lint suite can never
+  # pass on this host. apt is the right owner — it is what .github/workflows
+  # installs, and luacheck has no mise backend (the Arch and Mac groups get it
+  # from pacman and brew).
+  "lua-check",
   # ── build deps for core.toml's cargo crates (openssl-sys, cc) ──
   "build-essential",
   "pkg-config",
@@ -83,6 +97,14 @@ mise = { packages = [
   "infisical",
   "jq",
   "lazygit",
+  # nvim itself: apt is a release behind what nvim-treesitter requires (see the
+  # apt block). aqua:neovim/neovim, so it is the upstream tarball on every host.
+  "neovim",
+  # Mason drives most LSPs through node, and core.toml's bun `neovim` package is
+  # only the node *host* — it does not bring node. Pinned `lts` like macos.toml
+  # rather than `latest`, so a 6-month non-LTS release never lands here.
+  { name = "node", options = { version = "lts" } },
+  "ast-grep",
   "ripgrep",
   "starship",
   "yazi",
