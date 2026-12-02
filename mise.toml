@@ -122,7 +122,20 @@ fi
 # backend runs one `brew install` per package without passing --yes, so a sync
 # stopped for confirmation once per formula. metapac's own prompt (skip it with
 # `-- sync --no-confirm`) already listed everything it is about to install.
-HOMEBREW_NO_ASK=1 FORCE_COLOR=0 metapac --hostname "$("$key_bin")" "$@"
+# Run from $HOME, not from the repo. metapac's mise backend asks mise what is
+# installed GLOBALLY, and `mise ls -g` omits a tool whose resolved source is a
+# local mise.toml — this repo's [tools] block pins betterleaks, hk and jq, the
+# same three that wsl-ubuntu.toml declares in its mise list. A task always runs
+# with cwd at the repo root, so from here those three read as missing and every
+# `sync` offered to install what was already installed. Measured 2026-12-01 on
+# glacial: from the repo, `sync` listed `mise = ["betterleaks", "hk", "jq"]`;
+# from /tmp, the mise list was empty and only the genuinely missing apt packages
+# remained. metapac's own config lives at a fixed path, so cwd means nothing
+# else to it. Caveat: a relative path in "$@" (e.g. --config-dir ./x) would now
+# resolve against $HOME.
+key=$("$key_bin")
+cd "$HOME" || exit 1
+HOMEBREW_NO_ASK=1 FORCE_COLOR=0 metapac --hostname "$key" "$@"
 """
 
 [tasks."setup:local-env"]
