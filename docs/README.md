@@ -8,6 +8,9 @@ the full-history secret scans and their verification, and it lists the findings
 that are reported and deliberately left in place. Read it before removing
 anything from the tree on the grounds that it looks private.
 
+[`vibe-key.md`](vibe-key.md) — the Ulanzi AU05 Vibe Key: gestures, device
+findings, Linux (kmonad) and macOS (Karabiner) setup.
+
 ```text
 docs/images/quickshell-bar.png            top bar (cropped)
 docs/images/quickshell-launcher.png       launcher, drun mode

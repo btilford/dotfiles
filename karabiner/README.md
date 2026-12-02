@@ -1,5 +1,7 @@
 # karabiner — Ulanzi AU05 Vibe Key gestures (macOS)
 
+Overview, device findings and the Linux side: [`docs/vibe-key.md`](../docs/vibe-key.md).
+
 The macOS counterpart of `kmonad/.config/kmonad/au05.kbd`. Same gestures, done by
 Karabiner-Elements (already in `metapac/.../macos.toml`, so both Macs have it).
 No Ulanzi software needed: the AU05 sends plain keys from its on-device table and
