@@ -3,7 +3,7 @@
 <!--
   laya-serve for the vault-db router (`vdb route serve`), loopback only.
   Same shape as com.dotfiles.ollama: `sh -lc` because launchd does not expand
-  $HOME, and the login shell supplies PATH for vdb.
+  $HOME. vdb is called by path: the sh login PATH has no ~/.local/bin.
 
   The Hugging Face cache is reset here because local.env carries the Linux
   model store (/srv/models/hf), which does not exist on macOS.
@@ -17,7 +17,7 @@
     <array>
         <string>/bin/sh</string>
         <string>-lc</string>
-        <string>mkdir -p "$HOME/.local/state/laya" &amp;&amp; unset HF_HUB_CACHE HF_TOKEN_PATH &amp;&amp; export HF_HOME="$HOME/.cache/huggingface" &amp;&amp; exec vdb route serve --host 127.0.0.1 --laya-bin "$HOME/.local/bin/laya-serve" &gt;&gt; "$HOME/.local/state/laya/server.log" 2&gt;&amp;1</string>
+        <string>mkdir -p "$HOME/.local/state/laya" &amp;&amp; unset HF_HUB_CACHE HF_TOKEN_PATH &amp;&amp; export HF_HOME="$HOME/.cache/huggingface" &amp;&amp; exec "$HOME/.local/bin/vdb" route serve --host 127.0.0.1 --laya-bin "$HOME/.local/bin/laya-serve" &gt;&gt; "$HOME/.local/state/laya/server.log" 2&gt;&amp;1</string>
     </array>
 
     <key>EnvironmentVariables</key>
