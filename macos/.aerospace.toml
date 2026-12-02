@@ -238,6 +238,11 @@ alt-shift-k = 'move-node-to-workspace 1'
 alt-q = 'close'
 alt-shift-q = 'close --quit-if-last-window'
 
+# Clipboard history popup (clipborg). Hyprland: SUPER + y. The full path because
+# AeroSpace runs commands without the login shell's PATH. clipborg-gui toggles:
+# a second press closes the open popup.
+alt-y = 'exec-and-forget ~/.cargo/bin/clipborg-gui'
+
 # Workspaces 1-10. Hyprland: SUPER + 1 .. SUPER + 0.
 alt-1 = 'workspace 1'
 alt-2 = 'workspace 2'

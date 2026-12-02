@@ -7,6 +7,7 @@ Stow package. macOS only. `stow --no-folding macos` from `~/dotfiles`.
 | `.aerospace.toml` | `~/.aerospace.toml` |
 | `Library/KeyBindings/DefaultKeyBinding.dict` | `~/Library/KeyBindings/DefaultKeyBinding.dict` |
 | `Library/LaunchAgents/com.dotfiles.secrets.plist` | `~/Library/LaunchAgents/com.dotfiles.secrets.plist` (login-time secrets cache; load once with `launchctl bootstrap gui/$UID …`) |
+| `Library/LaunchAgents/com.dotfiles.clipborg.plist` | `~/Library/LaunchAgents/com.dotfiles.clipborg.plist` (clipborg daemon for the login session; load once with `launchctl bootstrap gui/$UID …`) |
 | `init.sh` | *(not stowed — a script you run once)* |
 
 **AeroSpace** is the tiling window manager — the closest macOS gets to the
@@ -44,6 +45,9 @@ is specific to macOS. When a new macOS-only step turns up, add it here.
       `dotfiles-secrets --check` should report `machine identity (no keyring)`.
 - [ ] Login-time secrets cache: stow this package, then
       `launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.dotfiles.secrets.plist`.
+- [ ] clipborg daemon at login: `cargo install` clipborg, stow this package, then
+      `launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.dotfiles.clipborg.plist`.
+      Super+Y (`alt-y` in `.aerospace.toml`) opens the popup.
 
 ### Keyboard and System Settings
 

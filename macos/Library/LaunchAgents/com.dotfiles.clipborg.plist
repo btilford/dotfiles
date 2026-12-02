@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Runs the clipborg clipboard daemon for the whole login session. The macOS
+  counterpart of clipborg's packaging/linux/clipborg.service.
+
+  It is a LaunchAgent, not a LaunchDaemon: it reads the pasteboard, which only
+  exists inside the user's GUI session, hence LimitLoadToSessionType = Aqua.
+
+  KeepAlive = true restarts it after any exit, crash or not, the way
+  Restart=always would; ThrottleInterval spaces the restarts so a daemon that
+  dies at once (a broken config) doesn't spin. `launchctl kill TERM` therefore
+  restarts it too. To stop it for real, bootout (below).
+
+  `sh -c` because launchd expands neither ~ nor $HOME, and this repo puts no
+  absolute home paths in config. The -x test keeps it a silent no-op on a Mac
+  without a cargo-installed clipborg. Output is appended to
+  ~/Library/Logs/clipborg.log, where Console.app also finds it.
+
+  XDG_CONFIG_HOME is deliberately left unset: the daemon falls back to
+  ~/.config/clipborg/config.toml, which is where the clipborg package stows it,
+  and the socket lands under ~/Library/Application Support/clipborg for both
+  this job and clipborg-gui.
+
+  Load once after stowing (later logins load it automatically):
+    launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.dotfiles.clipborg.plist
+  Restart after a config change or a new build:
+    launchctl kickstart -k gui/$UID/com.dotfiles.clipborg
+  Stop and unload:
+    launchctl bootout gui/$UID/com.dotfiles.clipborg
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.dotfiles.clipborg</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/sh</string>
+        <string>-c</string>
+        <string>c="$HOME/.cargo/bin/clipborg"; [ -x "$c" ] || exit 0; mkdir -p "$HOME/Library/Logs"; exec "$c" daemon &gt;&gt;"$HOME/Library/Logs/clipborg.log" 2&gt;&amp;1</string>
+    </array>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <key>NO_COLOR</key>
+        <string>1</string>
+    </dict>
+
+    <key>LimitLoadToSessionType</key>
+    <string>Aqua</string>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>KeepAlive</key>
+    <true/>
+
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+
+    <key>ProcessType</key>
+    <string>Interactive</string>
+</dict>
+</plist>
