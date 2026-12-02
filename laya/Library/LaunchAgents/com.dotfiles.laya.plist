@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  laya-serve for the vault-db router (`vdb route serve`), loopback only.
+  Same shape as com.dotfiles.ollama: `sh -lc` because launchd does not expand
+  $HOME, and the login shell supplies PATH for vdb.
+
+  The Hugging Face cache is reset here because local.env carries the Linux
+  model store (/srv/models/hf), which does not exist on macOS.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.dotfiles.laya</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/sh</string>
+        <string>-lc</string>
+        <string>mkdir -p "$HOME/.local/state/laya" &amp;&amp; unset HF_HUB_CACHE HF_TOKEN_PATH &amp;&amp; export HF_HOME="$HOME/.cache/huggingface" &amp;&amp; exec vdb route serve --host 127.0.0.1 --laya-bin "$HOME/.local/bin/laya-serve" &gt;&gt; "$HOME/.local/state/laya/server.log" 2&gt;&amp;1</string>
+    </array>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <!-- laya-serve defaults to 0.0.0.0. Never bind the LAN: it has no auth. -->
+        <key>LAYA_HOST</key>
+        <string>127.0.0.1</string>
+
+        <!-- No egress at run time, like Ollama: load weights from the local cache
+             only. To fetch or update them, run laya-serve once by hand without it. -->
+        <key>HF_HUB_OFFLINE</key>
+        <string>1</string>
+    </dict>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>KeepAlive</key>
+    <true/>
+
+    <key>ProcessType</key>
+    <string>Background</string>
+</dict>
+</plist>
