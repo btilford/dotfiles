@@ -415,7 +415,17 @@ return {
         -- "vscode-java-decompiler",
         "go-debug-adapter",
         "cpptools",
-        "chrome-debug-adapter",
+        -- NOT chrome-debug-adapter. Mason dropped the package (vscode-chrome-debug
+        -- is archived upstream), and mason-tool-installer resolves every name
+        -- through the registry at startup, so a dead one is a hard error on every
+        -- launch, not a skipped install:
+        --
+        --   Cannot find package "chrome-debug-adapter"
+        --   mason-registry/init.lua:38: in function 'get_package'
+        --
+        -- js-debug-adapter above is its replacement — vscode-js-debug drives
+        -- Chrome as well as Node — so nothing is lost by the removal. Checked all
+        -- 51 names in this list against the registry; this was the only dead one.
         "bash-debug-adapter",
         "debugpy",
         -- linters
