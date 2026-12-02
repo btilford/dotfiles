@@ -42,10 +42,41 @@ status=0
 
 cd "$(cd "$(dirname "$0")/.." && pwd)" || exit 1
 
+# Files whose BYTES are not content. One entry, and it needs its own mechanism
+# rather than a pattern tweak, because the file matched by coincidence and in only
+# one of the two places this runs:
+#
+#   kmonad/.config/kmonad/drawings/au05-keymap.pdf  — a rendered keymap drawing.
+#   Its compressed streams contain byte runs that read as a dotted quad and as a
+#   US phone number. GNU grep -I below calls the file binary and skips it, so the
+#   gate passes locally; the alpine image CI uses does not, so lint:private failed
+#   on every pipeline for the branch carrying it while every developer machine
+#   reported clean. The source of truth for that drawing is the tracked .yaml and
+#   .svg beside it, which ARE scanned.
+#
+# Deliberately a LITERAL PATH LIST, not an extension rule: "skip every .pdf" would
+# silently cover a future PDF that does carry a real address, and this gate's whole
+# value is that nothing opts out quietly. Adding a line here is a review-visible
+# claim that a specific file cannot hold a private value in readable form.
+exclude_paths='kmonad/.config/kmonad/drawings/au05-keymap.pdf'
+
 # Content under test. Staged mode looks at the diff so unrelated pre-existing
 # debt in other files never blocks a commit.
 if [ "$mode" = "--all" ]; then
   content=$(git ls-files -z | xargs -0 grep -nIH '' 2> /dev/null)
+  # One -F pattern per excluded path ("<path>:", the prefix grep -nIH emits), so
+  # adding a path to the list above needs no change here.
+  #
+  # GUARDED on a non-empty list, and that guard is load-bearing: with the list
+  # empty, `printf '%s:\n'` yields the single pattern ":" — which every record
+  # carries, since the prefix is "<path>:<line>:" — so `grep -vF` would drop the
+  # ENTIRE corpus and the gate would pass by scanning nothing. Caught in testing;
+  # it is exactly the failure this repo keeps re-learning (a gate that silently
+  # checks nothing reports success).
+  if [ -n "$exclude_paths" ]; then
+    # shellcheck disable=SC2086  # intentional word splitting: the list is paths
+    content=$(printf '%s\n' "$content" | grep -vF "$(printf '%s:\n' $exclude_paths)")
+  fi
 elif [ "$mode" = "--message" ]; then
   msg_file="${2:-}"
   [ -n "$msg_file" ] || {
