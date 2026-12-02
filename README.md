@@ -92,6 +92,7 @@ Stacked branches are managed by **git-spice**. The binary is `git-spice` — nev
 |---------|------|
 | [`llama-swap`](llama-swap/README.md) | multi-model serving layer (replaced Lemonade) |
 | [`ollama`](ollama/README.md) | model server, systemd user unit |
+| [`laya`](laya/README.md) | vault-db router decision server, launchd agent (macOS) |
 | [`clipborg`](clipborg/README.md) | clipboard manager with LLM actions |
 | [`pi-agent`](pi-agent/README.md) | pi agent settings |
 | [`docker`](docker/README.md) | MCP gateway |
