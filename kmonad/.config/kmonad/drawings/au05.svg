@@ -1,0 +1,295 @@
+<svg width="267" height="599" viewBox="0 0 267 599" class="keymap" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<style>/* inherit to force styles through use tags */
+svg path {
+    fill: inherit;
+}
+
+/* font and background color specifications */
+svg.keymap {
+    font-family: SFMono-Regular,Consolas,Liberation Mono,Menlo,monospace;
+    font-size: 14px;
+    font-kerning: normal;
+    text-rendering: optimizeLegibility;
+    fill: #24292e;
+}
+
+/* default key styling */
+rect.key {
+    fill: #f6f8fa;
+}
+
+rect.key, rect.combo {
+    stroke: #c9cccf;
+    stroke-width: 1;
+}
+
+/* default key side styling, only used is draw_key_sides is set */
+rect.side {
+    filter: brightness(90%);
+}
+
+/* color accent for combo boxes */
+rect.combo, rect.combo-separate {
+    fill: #cdf;
+}
+
+/* color accent for held keys */
+rect.held, rect.combo.held {
+    fill: #fdd;
+}
+
+/* color accent for ghost (optional) keys */
+rect.ghost, rect.combo.ghost {
+    stroke-dasharray: 4, 4;
+    stroke-width: 2;
+}
+
+text {
+    text-anchor: middle;
+    dominant-baseline: middle;
+}
+
+/* styling for layer labels */
+text.label {
+    font-weight: bold;
+    text-anchor: start;
+    stroke: white;
+    stroke-width: 4;
+    paint-order: stroke;
+}
+
+/* styling for optional footer */
+text.footer {
+    text-anchor: end;
+    dominant-baseline: auto;
+    stroke: white;
+    stroke-width: 4;
+    paint-order: stroke;
+}
+
+/* styling for combo tap, and key non-tap label text */
+text.combo, text.hold, text.shifted, text.left, text.right {
+    font-size: 11px;
+}
+
+text.hold {
+    text-anchor: middle;
+    dominant-baseline: auto;
+}
+
+text.shifted {
+    text-anchor: middle;
+    dominant-baseline: hanging;
+}
+
+text.left {
+    text-anchor: start;
+}
+
+text.right {
+    text-anchor: end;
+}
+
+text.layer-activator {
+    text-decoration: underline;
+}
+
+/* styling for hold/shifted label text in combo box */
+text.combo.hold, text.combo.shifted, text.combo.left, text.combo.right {
+    font-size: 8px;
+}
+
+/* lighter symbol for transparent keys */
+text.trans {
+    fill: #7b7e81;
+}
+
+/* styling for combo dendrons */
+path.combo {
+    stroke-width: 1;
+    stroke: gray;
+    fill: none;
+}
+
+/* Start Tabler Icons Cleanup */
+/* cannot use height/width with glyphs */
+.icon-tabler > path {
+    fill: inherit;
+    stroke: inherit;
+    stroke-width: 2;
+}
+/* hide tabler's default box */
+.icon-tabler > path[stroke="none"][fill="none"] {
+    visibility: hidden;
+}
+/* End Tabler Icons Cleanup */
+
+@media (prefers-color-scheme: dark) {
+svg.keymap {
+  fill: #d1d6db;
+  background: linear-gradient(160deg, #1b1f24 0%, #22272e 55%, #1a1e23 100%);
+}
+rect.key { fill: #3f4750; }
+rect.combo, rect.combo-separate {
+  fill: #2d4a52;
+  stroke: #5b6a74;
+}
+text.label { stroke: #22272e; }
+rect.held, rect.combo.held { fill: #5a3f3f; }
+
+}
+
+/* Backgrounds. Gradients rather than raster images so the SVG stays
+   self-contained -- an external image href breaks offline and is stripped
+   by GitHub's sanitizer. */
+svg.keymap {
+  background: linear-gradient(160deg, #f7f8fa 0%, #eceff3 55%, #e4e9ef 100%);
+}
+rect.layer, rect.keymap {
+  fill: none;
+}
+svg.keymap {
+  font-family: Helvetica Neue, Helvetica, Arial, sans-serif;
+  font-size: 10px;
+  font-weight: bold;
+}
+
+text.label {
+  stroke: #dfdfde;
+  stroke-width: 12;
+  stroke-linejoin: round;
+}
+
+rect.combo, rect.combo-separate {
+  opacity: 0.95;
+  stroke: #c9cccf;
+  stroke-width: 0.5;
+  fill: #d7eaed;
+}
+path.combo {
+  stroke-dasharray: 4, 4;
+  stroke-opacity: 0.3;
+}
+
+rect.held, rect.combo.held {
+  fill: #ebdada;
+}
+
+.trans.tap, .ghost.tap {
+  opacity: 0.5;
+}
+
+.shifted {
+  translate: -9px 3px;
+  opacity: 0.3;
+}
+
+.toggle.shifted {
+  translate: -12px 17px;
+  opacity: 1.0;
+}
+.toggle.hold {
+  translate: 12px -25px;
+}
+
+.text_with_symbol.tap {
+  translate: -1px 1px;
+}
+.text_with_symbol.shifted {
+  translate: 8px 13px;
+  font-size: 8px;
+  opacity: 1.0;
+}
+
+.combo.text_with_symbol.tap {
+  translate: -1px 1px;
+}
+.combo.text_with_symbol.shifted {
+  translate: 7px 5px;
+  font-size: 8px;
+  opacity: 1.0;
+}
+</style>
+<g transform="translate(30, 0)" class="layer-base">
+<text x="0" y="28" class="label" id="base">base</text>
+<g transform="translate(0, 56)">
+<g transform="translate(28, 42)" class="key keypos-0">
+<rect rx="6" ry="6" x="-26" y="-26" width="52" height="52" class="key side"/>
+<rect rx="4" ry="4" x="-20" y="-24" width="40" height="40" class="key"/>
+<text x="0" y="-4" class="key tap">Up</text>
+<text x="0" y="24" class="key hold">ccw</text>
+</g>
+<g transform="translate(104, 42)" class="key keypos-1">
+<rect rx="6" ry="6" x="-40" y="-40" width="80" height="80" class="key side"/>
+<rect rx="4" ry="4" x="-34" y="-38" width="68" height="68" class="key"/>
+<text x="0" y="-4" class="key tap">j</text>
+<text x="0" y="38" class="key hold">knob</text>
+<text x="0" y="-38" class="key shifted">2×k</text>
+</g>
+<g transform="translate(179, 42)" class="key keypos-2">
+<rect rx="6" ry="6" x="-26" y="-26" width="52" height="52" class="key side"/>
+<rect rx="4" ry="4" x="-20" y="-24" width="40" height="40" class="key"/>
+<text x="0" y="-4" class="key tap">Down</text>
+<text x="0" y="24" class="key hold">cw</text>
+</g>
+<g transform="translate(104, 126)" class="key held keypos-3">
+<rect rx="6" ry="6" x="-82" y="-26" width="164" height="52" class="key held side"/>
+<rect rx="4" ry="4" x="-76" y="-24" width="152" height="40" class="key held"/>
+<text x="0" y="-4" class="key held tap">Enter</text>
+<text x="0" y="24" class="key held hold">dictate</text>
+<text x="0" y="-24" class="key held shifted">2×⇧Tab</text>
+</g>
+<g transform="translate(60, 188)" class="key keypos-4">
+<rect rx="6" ry="6" x="-39" y="-26" width="77" height="52" class="key side"/>
+<rect rx="4" ry="4" x="-33" y="-24" width="65" height="40" class="key"/>
+<text x="0" y="-4" class="key tap">Space</text>
+<text x="0" y="24" class="key hold">Super</text>
+<text x="0" y="-24" class="key shifted">2×Tab</text>
+</g>
+<g transform="translate(147, 188)" class="key keypos-5">
+<rect rx="6" ry="6" x="-39" y="-26" width="77" height="52" class="key side"/>
+<rect rx="4" ry="4" x="-33" y="-24" width="65" height="40" class="key"/>
+<text x="0" y="-4" class="key tap">Esc</text>
+<text x="0" y="24" class="key hold">Ctrl</text>
+<text x="0" y="-24" class="key shifted">2×q</text>
+</g>
+</g>
+</g>
+<g transform="translate(30, 272)" class="layer-nav (hold Select or Neg)">
+<text x="0" y="28" class="label" id="nav-hold-Select-or-Neg">nav (hold Select or Neg)</text>
+<g transform="translate(0, 56)">
+<g transform="translate(28, 42)" class="key trans keypos-0">
+<rect rx="6" ry="6" x="-26" y="-26" width="52" height="52" class="key trans side"/>
+<rect rx="4" ry="4" x="-20" y="-24" width="40" height="40" class="key trans"/>
+</g>
+<g transform="translate(104, 42)" class="key keypos-1">
+<rect rx="6" ry="6" x="-40" y="-40" width="80" height="80" class="key side"/>
+<rect rx="4" ry="4" x="-34" y="-38" width="68" height="68" class="key"/>
+<text x="0" y="-4" class="key tap">↓J</text>
+<text x="0" y="-38" class="key shifted">2×↑K</text>
+</g>
+<g transform="translate(179, 42)" class="key trans keypos-2">
+<rect rx="6" ry="6" x="-26" y="-26" width="52" height="52" class="key trans side"/>
+<rect rx="4" ry="4" x="-20" y="-24" width="40" height="40" class="key trans"/>
+</g>
+<g transform="translate(104, 126)" class="key keypos-3">
+<rect rx="6" ry="6" x="-82" y="-26" width="164" height="52" class="key side"/>
+<rect rx="4" ry="4" x="-76" y="-24" width="152" height="40" class="key"/>
+<text x="0" y="-4" class="key tap">→L</text>
+<text x="0" y="-24" class="key shifted">2×←H</text>
+</g>
+<g transform="translate(60, 188)" class="key held keypos-4">
+<rect rx="6" ry="6" x="-39" y="-26" width="77" height="52" class="key held side"/>
+<rect rx="4" ry="4" x="-33" y="-24" width="65" height="40" class="key held"/>
+<text x="0" y="-4" class="key held tap">Super</text>
+<text x="0" y="24" class="key held hold">windows</text>
+</g>
+<g transform="translate(147, 188)" class="key held keypos-5">
+<rect rx="6" ry="6" x="-39" y="-26" width="77" height="52" class="key held side"/>
+<rect rx="4" ry="4" x="-33" y="-24" width="65" height="40" class="key held"/>
+<text x="0" y="-4" class="key held tap">Ctrl</text>
+<text x="0" y="24" class="key held hold">tmux</text>
+</g>
+</g>
+</g>
+</svg>

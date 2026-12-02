@@ -690,6 +690,7 @@ arch = { packages = [
   "waypaper",
   "websocat",
   "wego",
+  "wev",
   "wget",
   "which",
   "wireguard-tools",

@@ -1,0 +1,65 @@
+#!/bin/sh
+# hex-ptt: drive Hex dictation with a per-trigger microphone.
+#
+#   hex-ptt start  <mic>   switch Hex's microphone to <mic>, then start recording
+#   hex-ptt toggle <mic>   start with <mic> when idle, otherwise stop
+#   hex-ptt stop           finish the recording and transcribe it
+#   hex-ptt cancel         discard the recording
+#
+# <mic> is an alias below or a full name from `hex devices`. Hex keeps one
+# microphone setting, so each trigger sets its own just before it starts: the
+# Vibe Key records with its own mic, the keyboard shortcuts with the Razer.
+#
+# Two guards, because `hex settings set microphone` accepts any string without
+# complaint and would leave dictation pointed at nothing:
+#   - the mic is only switched when the name is in `hex devices`; otherwise Hex
+#     keeps its current mic and a notification says so;
+#   - the mic is never switched while Hex is recording or busy.
+set -u
+
+mic_name() {
+  case "$1" in
+    au05) echo "AU05, USB Audio" ;;
+    razer) echo "Razer Kiyo Pro, USB Audio" ;;
+    *) echo "$1" ;;
+  esac
+}
+
+capture_state() {
+  hex status --json 2> /dev/null |
+    python3 -c 'import json,sys; print(json.load(sys.stdin)["capture"]["state"])' 2> /dev/null
+}
+
+select_mic() {
+  want=$(mic_name "$1")
+  [ "$(capture_state)" = idle ] || return 0
+  [ "$(hex settings get microphone 2> /dev/null)" = "$want" ] && return 0
+  if hex devices 2> /dev/null | grep -qxF "$want"; then
+    hex settings set microphone "$want" > /dev/null
+  else
+    notify-send -a Hex -u low "Dictation mic not found" \
+      "$want is not connected; using $(hex settings get microphone 2> /dev/null)"
+  fi
+}
+
+usage() {
+  echo "usage: hex-ptt start|toggle <mic> | stop | cancel" >&2
+  exit 2
+}
+
+[ $# -ge 1 ] || usage
+case "$1" in
+  start)
+    [ $# -eq 2 ] || usage
+    select_mic "$2"
+    exec hex dictation start
+    ;;
+  toggle)
+    [ $# -eq 2 ] || usage
+    select_mic "$2"
+    exec hex dictation toggle
+    ;;
+  stop) exec hex dictation stop ;;
+  cancel) exec hex dictation cancel ;;
+  *) usage ;;
+esac

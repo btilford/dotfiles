@@ -1,0 +1,28 @@
+[Unit]
+Description=KMonad gestures for the Ulanzi AU05 Vibe Key
+Documentation=file://%h/.config/kmonad/au05.kbd
+
+# Separate from kmonad-device@.service because that template always loads
+# linux-shared.kbd (a 100% layout); the AU05 has six keys and its own layout.
+#
+# The device path is found at start, not named in the unit: the dongle's USB
+# serial is part of its by-id link and it has changed between plug-ins, so a
+# pinned path would go stale. The glob is
+# narrow (vendor string + interface 02 + -event-kbd) so it can only match the
+# AU05's keyboard interface.
+#
+# The dongle drops off the bus on its own (firmware idle-disconnect) and may be
+# unplugged for hours. kmonad exits when its device goes away; ExecStartPre then
+# waits for it to come back instead of burning through a restart limit.
+
+[Service]
+Type=exec
+ExecStartPre=/bin/sh -c 'until ls /dev/input/by-id/usb-AU05_AU05_*-if02-event-kbd >/dev/null 2>&1; do sleep 2; done'
+ExecStart=/bin/sh -c 'dev=$(ls /dev/input/by-id/usb-AU05_AU05_*-if02-event-kbd | head -n1); exec /usr/bin/kmonad -i "device-file \\"$dev\\"" %h/.config/kmonad/au05.kbd'
+TimeoutStartSec=infinity
+Restart=always
+RestartSec=2
+Nice=-20
+
+[Install]
+WantedBy=default.target
