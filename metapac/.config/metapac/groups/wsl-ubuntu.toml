@@ -80,6 +80,10 @@ apt = { packages = [
 # metapac itself: no apt package, so it lives in cargo like on macOS.
 cargo = { packages = ["metapac"] }
 
+# Claude Code: Arch takes it from the AUR and macOS from brew; neither exists
+# here, so it is a global bun package (bun itself is installed by hand, see above).
+bun = { packages = ["@anthropic-ai/claude-code"] }
+
 mise = { packages = [
   "atuin",
   "bat",
