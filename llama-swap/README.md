@@ -56,27 +56,18 @@ other machines reach it through the LiteLLM gateway, not directly.
 
 ### On the serving box
 
+The `laya` stow package runs it: a sandboxed `laya.service` bound to loopback, plus an untracked
+`laya.service.d/lan.conf` drop-in that opens it to the LAN so the gateway can proxy it. Install steps and the
+drop-in are in [`laya/README.md`](../laya/README.md). Then point the router at it:
+
 ```sh
-uv tool install "laya[serve]" --torch-backend cpu   # ~1 GB; the default CUDA torch wheel is ~5 GB and unused on AMD
-vdb route service --write --yes                     # generates vdb-route-serve.service (loopback only)
-systemctl --user daemon-reload && systemctl --user enable --now vdb-route-serve.service
 vdb route setup --yes --laya chain                  # writes router.servers.laya + a systemone chain entry
 ```
 
-`vdb route service` refuses to emit a non-loopback bind, because laya-serve has
-**no auth**. To let the gateway proxy it, add a drop-in rather than editing the
-generated unit (a regenerate would overwrite the edit):
+Do not use `vdb route service --write`. It generates `vdb-route-serve.service`, a second unit for the same port.
 
-```ini
-# ~/.config/systemd/user/vdb-route-serve.service.d/lan.conf
-[Service]
-Environment=LAYA_HOST=0.0.0.0
-ExecStart=
-ExecStart=%h/.local/bin/vdb route serve --host 0.0.0.0 --allow-public --laya-bin %h/.local/bin/laya-serve
-```
-
-Then open `:8000` in the host firewall **to the gateway host only**, never the
-subnet. The gateway's pass-through route is what adds authentication.
+Open `:8000` in the host firewall **to the gateway host only**, never the subnet. laya-serve has **no auth**;
+the gateway's pass-through route is what adds authentication.
 
 ### On any other machine
 

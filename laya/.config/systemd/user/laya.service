@@ -1,0 +1,43 @@
+# laya-serve for the vault-db router (/v1/systemone). Linux half of
+# com.dotfiles.laya.plist.
+#
+# Named laya.service on purpose, NOT vdb-route-serve.service: that is the name
+# `vdb route service --write` writes, and with a stow symlink at that path the
+# generator would write through it into this repo.
+#
+# Loopback only by default. A LAN bind needs an untracked drop-in that sets
+# LAYA_HOST and LAYA_ALLOW_PUBLIC=1 (see README). Never `systemctl enable` or
+# `disable` this unit: wire the .wants link by hand (README).
+[Unit]
+Description=vdb router: laya-serve (/v1/systemone)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/laya-router-serve
+Restart=on-failure
+RestartSec=5
+# The binaries are missing: retrying cannot fix that.
+RestartPreventExitStatus=69
+
+# Weights load from the local cache only; no Hugging Face calls at run time.
+Environment=HF_HUB_OFFLINE=1
+Environment=LAYA_HOST=127.0.0.1
+
+# Sandbox. No ProtectHome: the binaries, the venv and the default model cache
+# all live in $HOME. No MemoryDenyWriteExecute: torch JIT-compiles kernels.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=-%h/.cache -%h/.local/state
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=default.target
