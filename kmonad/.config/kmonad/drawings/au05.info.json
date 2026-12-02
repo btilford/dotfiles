@@ -1,0 +1,15 @@
+{
+  "keyboard_name": "Ulanzi AU05 Vibe Key",
+  "layouts": {
+    "LAYOUT": {
+      "layout": [
+        {"label": "knob ccw",   "x": 0,    "y": 0.25, "w": 1,   "h": 1},
+        {"label": "knob press", "x": 1.1,  "y": 0,    "w": 1.5, "h": 1.5},
+        {"label": "knob cw",    "x": 2.7,  "y": 0.25, "w": 1,   "h": 1},
+        {"label": "voice",      "x": 0.35, "y": 1.75, "w": 3,   "h": 1},
+        {"label": "select",     "x": 0.35, "y": 2.85, "w": 1.45,"h": 1},
+        {"label": "negative",   "x": 1.9,  "y": 2.85, "w": 1.45,"h": 1}
+      ]
+    }
+  }
+}

@@ -1476,11 +1476,36 @@ local function dictate_run(action)
   hl.dispatch(hl.dsp.exec_cmd("hex " .. action))
 end
 
+-- Starts go through hex-ptt (commands/.local/bin), which points Hex at the
+-- trigger's own mic first: keyboard chords record with the Razer, the AU05 Vibe
+-- Key with its own mic. Stops and cancels don't care which mic, so they call hex.
+local function ptt(args)
+  return hl.dsp.exec_cmd('sh -c "$HOME/.local/bin/hex-ptt ' .. args .. '"')
+end
+
+-- Hold to talk: press starts, release transcribes. The release bind matches on the
+-- mods still held, so let go of `t` before Super/Shift. If a mod goes first the
+-- release is missed and hex keeps recording (start is locked): tap the chord again
+-- and release `t` first, or Super+Space c to cancel.
+bind("SUPER + SHIFT + t", ptt("start razer"), { description = "Dictation: hold to talk" })
 bind(
   "SUPER + SHIFT + t",
-  hl.dsp.exec_cmd("hex dictation toggle"),
-  { description = "Dictation: toggle" }
+  hl.dsp.exec_cmd("hex dictation stop"),
+  { release = true, description = "Dictation: hold to talk (release: transcribe)" }
 )
+-- Ulanzi AU05 Vibe Key, through kmonad (kmonad/.config/kmonad/au05.kbd): holding
+-- the voice key sends F13, which the default XKB keymap names XF86Tools. Scoped
+-- to kmonad's output device so nothing else can trigger it.
+local au05 = { inclusive = true, list = { "kmonad-au05" } }
+bind("XF86Tools", ptt("start au05"), {
+  device = au05,
+  description = "Dictation: AU05 hold to talk",
+})
+bind("XF86Tools", hl.dsp.exec_cmd("hex dictation stop"), {
+  release = true,
+  device = au05,
+  description = "Dictation: AU05 hold to talk (release: transcribe)",
+})
 bind(
   "SUPER + space",
   hl.dsp.submap("dictate-cmd"),
@@ -1489,11 +1514,7 @@ bind(
 hl.define_submap("dictate-cmd", function()
   -- Press starts, release stops. The submap stays active while `t` is held and is
   -- left on release, before hex pastes, so the transcript lands in the window.
-  bind(
-    "t",
-    hl.dsp.exec_cmd("hex dictation start"),
-    { description = "Hold to talk", group = "Dictation" }
-  )
+  bind("t", ptt("start razer"), { description = "Hold to talk", group = "Dictation" })
   bind("t", function()
     dictate_run("dictation stop")
   end, {
@@ -1502,6 +1523,10 @@ hl.define_submap("dictate-cmd", function()
     hint = "Hold to talk",
     group = "Dictation",
   })
+  bind("g", function()
+    hl.dispatch(hl.dsp.submap("reset"))
+    hl.dispatch(ptt("toggle razer"))
+  end, { description = "Toggle dictation", hint = "Toggle", group = "Dictation" })
   bind("c", function()
     dictate_run("dictation cancel")
   end, { description = "Cancel dictation", group = "Dictation" })

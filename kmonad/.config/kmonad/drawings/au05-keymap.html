@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AU05 Keymap</title>
+<!-- Printable cheat card for kmonad/.config/kmonad/au05.kbd. Keep in step with
+     that file. Render: chromium --headless --print-to-pdf=au05-keymap.pdf au05-keymap.html -->
+<style>
+  @page { size: letter; margin: 0.5in; }
+  :root { --ink: #1a1a1a; --mute: #666; --line: #bbb; --voice: #c0392b; --sel: #2563a8; --neg: #8a5a00; --knob: #2e7d4f; }
+  * { box-sizing: border-box; }
+  body { font: 11pt/1.35 "Inter", "DejaVu Sans", sans-serif; color: var(--ink); background: #fff; margin: 0; }
+  .card { border: 1.5px solid var(--ink); border-radius: 10px; padding: 14px 18px; max-width: 7.5in; }
+  .card + .card { margin-top: 0.35in; }
+  h1 { font-size: 15pt; margin: 0 0 2px; }
+  .sub { color: var(--mute); font-size: 9pt; margin-bottom: 10px; }
+  .row { display: flex; gap: 18px; align-items: flex-start; }
+  svg { flex: none; }
+  table { border-collapse: collapse; width: 100%; font-size: 10pt; }
+  th, td { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: left; vertical-align: top; }
+  th { font-size: 8.5pt; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); font-weight: 600; }
+  td.c { font-weight: 700; white-space: nowrap; }
+  kbd { font: 600 9.5pt "DejaVu Sans Mono", monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; white-space: nowrap; }
+  .voice { color: var(--voice); } .sel { color: var(--sel); } .neg { color: var(--neg); } .knob { color: var(--knob); }
+  h2 { font-size: 10.5pt; margin: 12px 0 4px; }
+  .note { font-size: 8.5pt; color: var(--mute); margin-top: 8px; }
+  .dash { color: var(--mute); }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Vibe Key (AU05) keymap</h1>
+  <div class="sub">Linux: kmonad <code>au05.kbd</code> · Mac: Karabiner <code>au05.json</code> · hold = 180 ms · double-tap window = 200 ms</div>
+
+  <div class="row">
+    <svg width="150" height="190" viewBox="0 0 150 190" aria-label="AU05 layout">
+      <circle cx="75" cy="40" r="32" fill="none" stroke="#2e7d4f" stroke-width="3"/>
+      <text x="75" y="37" text-anchor="middle" font-size="11" font-weight="700" fill="#2e7d4f">KNOB</text>
+      <text x="75" y="51" text-anchor="middle" font-size="9" fill="#2e7d4f">↻ Down ↺ Up</text>
+      <rect x="20" y="88" width="110" height="28" rx="6" fill="none" stroke="#c0392b" stroke-width="3"/>
+      <text x="75" y="107" text-anchor="middle" font-size="11" font-weight="700" fill="#c0392b">VOICE</text>
+      <rect x="20" y="124" width="52" height="28" rx="6" fill="none" stroke="#2563a8" stroke-width="3"/>
+      <text x="46" y="143" text-anchor="middle" font-size="10" font-weight="700" fill="#2563a8">SELECT</text>
+      <rect x="78" y="124" width="52" height="28" rx="6" fill="none" stroke="#8a5a00" stroke-width="3"/>
+      <text x="104" y="143" text-anchor="middle" font-size="10" font-weight="700" fill="#8a5a00">NEG</text>
+      <text x="75" y="178" text-anchor="middle" font-size="8" fill="#666">positions approximate</text>
+    </svg>
+
+    <table>
+      <tr><th>Control</th><th>Tap</th><th>Double-tap</th><th>Hold · Linux</th><th>Hold · Mac</th></tr>
+      <tr><td class="c voice">Voice</td><td><kbd>Enter</kbd> send</td><td><kbd>Shift+Tab</kbd> mode</td><td><b>Dictate</b> (AU05 mic)</td><td><b>Dictate</b> (F13 → Hex)</td></tr>
+      <tr><td class="c sel">Select</td><td><kbd>Space</kbd></td><td><kbd>Tab</kbd></td><td><kbd>Super</kbd> + nav</td><td><kbd>Cmd</kbd> only</td></tr>
+      <tr><td class="c neg">Negative</td><td><kbd>Esc</kbd></td><td><kbd>q</kbd></td><td><kbd>Ctrl</kbd> + nav</td><td><kbd>Ctrl</kbd> + nav</td></tr>
+      <tr><td class="c knob">Knob press</td><td><kbd>j</kbd></td><td><kbd>k</kbd></td><td class="dash">—</td><td class="dash">—</td></tr>
+      <tr><td class="c knob">Knob turn</td><td colspan="4">clockwise <kbd>Down</kbd> · counter-clockwise <kbd>Up</kbd></td></tr>
+    </table>
+  </div>
+
+  <h2>Nav: hold a modifier key, then use voice / knob</h2>
+  <table>
+    <tr><th>While holding</th><th>Voice tap</th><th>Voice double</th><th>Knob press</th><th>Knob double</th><th>Moves</th><th>Mac</th></tr>
+    <tr><td class="c neg">Negative (Ctrl)</td><td><kbd>Ctrl+L</kbd> →</td><td><kbd>Ctrl+H</kbd> ←</td><td><kbd>Ctrl+J</kbd> ↓</td><td><kbd>Ctrl+K</kbd> ↑</td><td>tmux panes</td><td>same</td></tr>
+    <tr><td class="c sel">Select (Super)</td><td><kbd>Super+L</kbd> →</td><td><kbd>Super+H</kbd> ←</td><td><kbd>Super+J</kbd> ↓</td><td><kbd>Super+K</kbd> ↑</td><td>Hyprland windows</td><td class="dash">Linux only</td></tr>
+  </table>
+
+  <h2>Dictation flow</h2>
+  <table>
+    <tr><td><b>Hold voice</b>, talk, release → text pastes → <b>tap voice</b> to send (<kbd>Enter</kbd>).</td></tr>
+    <tr><td>Keyboard: hold <kbd>Super+Shift+T</kbd> (release <kbd>T</kbd> first) · <kbd>Super+Space</kbd> then <kbd>G</kbd> toggle, <kbd>C</kbd> cancel, <kbd>V</kbd> paste last — keyboard dictation uses the Razer mic.</td></tr>
+    <tr><td>Mac: hold voice = F13, Hex shortcut set to F13 (hold mode); Hex uses its selected mic. A key pressed within 200 ms of a tap can cancel the tap.</td></tr>
+  </table>
+
+  <div class="note">Raw keys (Alt/Option · kp-Enter · Esc · Space · Down · Up) — Linux: <code>systemctl --user stop kmonad-au05</code> · Mac: disable the AU05 rule in Karabiner.</div>
+</div>
+</body>
+</html>

@@ -1,0 +1,60 @@
+#| ---------------------------------------------------------------------------
+
+  Ulanzi AU05 "Vibe Key": tap / double-tap / hold gestures, without Ulanzi
+  software. The dongle sends six plain keys (its on-device table, left at the
+  factory defaults); this file turns them into the gestures Ulanzi Studio did.
+
+    device key        control          tap        double     hold
+    lalt              voice (mic)      Enter      Shift+Tab  F13 = Hex push-to-talk
+    kprt (kp Enter)   select           Space      Tab        Super + nav layer
+    esc               negative         Esc        q          Ctrl  + nav layer
+    spc               knob press       j          k          -
+    down / up         knob cw / ccw    Down       Up         -
+
+  NAV LAYERS. Holding select or negative holds a real modifier and remaps the
+  voice key and knob to vim directions, so one hand moves focus:
+
+    hold negative + voice tap / double / knob tap / double = Ctrl+l h j k
+                  (tmux panes, vim-tmux-navigator)
+    hold select   + the same                               = Super+l h j k
+                  (Hyprland window focus)
+
+  F13 reaches Hyprland as the keysym XF86Tools (default XKB keymap). Hyprland
+  binds it, scoped to this sink, to hex-ptt with the AU05 mic.
+
+  Timing: the voice key decides hold after 180 ms, so Hex starts that late; a
+  clipped first word means lowering it. Double-taps wait 200 ms for the second
+  tap, which is the delay on a single Enter.
+
+  Run by kmonad-au05.service, which resolves the device path at start: the
+  dongle's USB serial is not stable, so there is no fixed by-id path to name.
+
+  --------------------------------------------------------------------------- |#
+
+(defcfg
+  input  (device-file "/dev/input/by-id/PLACEHOLDER-AU05-event-kbd")
+  output (uinput-sink "KMonad AU05")
+  fallthrough true
+  allow-cmd false
+)
+
+(defsrc
+  lalt kprt esc  spc  down up
+)
+
+(defalias
+  voice (tap-hold 180 (multi-tap 200 ret S-tab) f13)
+  sel   (tap-hold-next-release 200 (multi-tap 200 spc tab) (around lmet (layer-toggle nav)))
+  neg   (tap-hold-next-release 200 (multi-tap 200 esc q) (around lctl (layer-toggle nav)))
+  knob  (multi-tap 200 j k)
+  dir   (multi-tap 200 l h)
+)
+
+(deflayer base
+  @voice @sel @neg @knob down up
+)
+
+;; The modifier is already held by `around`, so plain letters become Ctrl+l etc.
+(deflayer nav
+  @dir   _    _    @knob _    _
+)

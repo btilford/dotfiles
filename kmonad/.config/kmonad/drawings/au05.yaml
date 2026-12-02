@@ -1,0 +1,19 @@
+# Hand-written: kmonad-draw.py only knows the 105-key defsrc. Keep in step with
+# ../au05.kbd. Legends: centre = tap, top = double-tap, bottom = hold.
+# Render: keymap -c ../tools/draw-config.yaml draw au05.yaml > au05.svg
+layout: {qmk_info_json: au05.info.json, layout_name: LAYOUT}
+layers:
+  base:
+  - {t: Up, h: ccw}
+  - {t: j, s: 2×k, h: knob}
+  - {t: Down, h: cw}
+  - {t: Enter, s: 2×⇧Tab, h: dictate, type: held}
+  - {t: Space, s: 2×Tab, h: Super}
+  - {t: Esc, s: 2×q, h: Ctrl}
+  nav (hold Select or Neg):
+  - {t: '', type: trans}
+  - {t: ↓J, s: 2×↑K}
+  - {t: '', type: trans}
+  - {t: →L, s: 2×←H}
+  - {t: Super, h: windows, type: held}
+  - {t: Ctrl, h: tmux, type: held}
