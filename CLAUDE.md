@@ -410,8 +410,8 @@ shell's path rather than into it:
 
 **macOS has no tmpfs runtime dir, so the cache there is on disk.** The launchd
 agent `macos/Library/LaunchAgents/com.dotfiles.secrets.plist` runs the same
-`dotfiles-secrets --cache` at login (retrying failures every 20s, with exit 78
-treated as success, like the unit). It writes to the per-user temp dir,
+`dotfiles-secrets --cache` at login (retrying failures every 20s, with exits 78
+**and 69** treated as success — 78 like the unit, 69 unlike it, see below). It writes to the per-user temp dir,
 `getconf DARWIN_USER_TEMP_DIR`, which is the same path as a GUI session's
 `$TMPDIR`: mode 0700, Time Machine excludes it, and it outlives the session until
 the next login overwrites it. It is encrypted at rest **only if FileVault is
@@ -458,6 +458,27 @@ Two points survive that change:
 a normal state. It used to cover `1`, and since `die()` is the script's only exit
 that made a locked wallet, an unreachable gateway and a logged-out CLI all report
 success while writing nothing.
+
+**`69` (`EX_UNAVAILABLE`) is the third answer: configured for secrets, but no
+infisical binary found.** It exists because the other two were both wrong for it.
+`78` made a configured machine report a clean login fetch while writing no cache —
+which is exactly what happened on WSL, where infisical comes only from mise and a
+systemd **user** unit has no `~/.local/share/mise/shims` on `PATH`. (The script
+now resolves the binary from `PATH` first and the mise shim second, the
+`hk-git-hook` precedent, so this is the narrow remaining case.) `1` would be
+honest on Linux and wrong on macOS: **the two units treat 69 oppositely, on
+purpose.** systemd leaves it out of `SuccessExitStatus`, so the unit goes red and
+`StartLimitBurst=5`/`StartLimitIntervalSec=300` bounds the retries; launchd has no
+start limit at all, so with `KeepAlive`/`SuccessfulExit=false` and
+`ThrottleInterval=20` it would re-run a condition that can never clear on its own
+every 20 seconds for the whole login session. Both still log the reason to
+`secrets.log`, which is the channel nvim reads. Keep the two unit files and this
+paragraph in step.
+
+Order matters inside `require_setup`: the **configuration** is checked first, so a
+host with no `INFISICAL_*` still skips with 78 whether or not a binary happens to
+be installed. Only once the machine says it wants secrets does a missing binary
+become a fault.
 
 Checking token validity first is not a way around it. The CLI has no local expiry
 check — `infisical token` only *renews* universal-auth tokens, over the network —
