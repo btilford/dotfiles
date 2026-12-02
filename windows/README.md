@@ -5,9 +5,16 @@ The Windows half of this repo. **Not a stow package** — `stow` only targets
 `~/.config`. Like `greeter/`, this directory is listed in `stow-status.sh`'s
 `not_packages`, so `mise run status` will never report it as unstowed.
 
-Current contents: the linker. The rest of the Windows side (a `windows` metapac
-key, mise activation in `$PROFILE`, a PowerShell `dotfiles-secrets`) is not
-written yet.
+| File | What it is |
+| --- | --- |
+| `dotfiles-link.ps1` | the stow stand-in |
+| `metapac.ps1` | metapac with this host's key, and a refusal to run `clean` |
+| `profile.ps1` | the tracked content of the pwsh profile (dot-sourced, never linked) |
+| `dotfiles-secrets.ps1` | the Windows counterpart of `commands/.local/bin/dotfiles-secrets` |
+| `install-secrets-task.ps1` | registers the logon task that fills the secrets cache |
+
+Nothing here is stowed, and nothing here runs itself. Everything is idempotent
+and supports `-WhatIf` where it changes anything.
 
 ## `dotfiles-link.ps1` — the stow stand-in
 
@@ -110,10 +117,119 @@ untracked neighbour and a `.pre-dotfiles` file in place, a real file in a target
 is reported as a conflict and exits 1, `-Force` moves it aside, and a frozen
 path with an existing target is kept.
 
+## `metapac.ps1` — packages
+
+```powershell
+pwsh -File windows\metapac.ps1 unmanaged
+pwsh -File windows\metapac.ps1 sync
+```
+
+metapac keys its tables by hostname and has no OS detection, so this repo keys
+them by generic OS name — and a real hostname must never reach a published repo.
+On Linux and macOS `commands/.local/bin/metapac-hostname-key` computes the key;
+that script is POSIX sh and reads `/proc`, so this wrapper supplies the constant
+`windows` instead. No `--config-dir` is needed: metapac reads the OS-native
+config directory, which on Windows is `%APPDATA%\metapac` — exactly where the
+linker maps the metapac package.
+
+**`clean` is refused here, and the refusal comes before the "is metapac
+installed" check** so it holds on a machine you are still setting up. The reason
+is a property of winget, not of this machine: unlike pacman (`-Qe`) and apt
+(`apt-mark showmanual`), **winget has no explicit-vs-dependency distinction**, so
+`winget list` returns runtimes and redistributables (VCRedist, VCLibs, UI.Xaml,
+.NET) that `groups/windows.toml` deliberately does not declare. `clean` would
+offer to uninstall the Visual C++ runtime. Expect `unmanaged` to be noisy here;
+that is the designed trade, and the group file carries the full reasoning.
+
+## `profile.ps1` — the pwsh profile, dot-sourced not linked
+
+**`$PROFILE` is inside OneDrive on this machine**
+(`C:\Users\<user>\OneDrive\Documents\PowerShell\profile.ps1`), because
+Documents is OneDrive-redirected and pwsh derives the path from
+`GetFolderPath("MyDocuments")` with no override. The plan's risk list says to
+keep linker targets out of OneDrive and it is right: OneDrive does not reliably
+preserve a symlink, it would sync a repo file to every machine on the account,
+and a sync conflict would rewrite tracked source through the link.
+
+So `$PROFILE` stays a small untracked real file holding one guarded line:
+
+```powershell
+if (Test-Path "$HOME\dotfiles\windows\profile.ps1") { . "$HOME\dotfiles\windows\profile.ps1" }
+```
+
+The `Test-Path` guard matters: that stub **does** sync to the account's other
+machines, where the path will not exist, and without it each of them errors on
+every pwsh launch.
+
+What the profile does: activates mise when it is installed, defines the `metapac`
+wrapper (as every other shell in this repo does), and reads the secrets cache.
+It never fetches — same hard rule as the POSIX shells.
+
+Putting mise's shims on PATH **for GUI apps** is a persistent user-environment
+change, which a profile should not make on every launch. One-time, per machine:
+
+```powershell
+[Environment]::SetEnvironmentVariable('PATH',
+  "$env:LOCALAPPDATA\mise\shims;" + [Environment]::GetEnvironmentVariable('PATH','User'), 'User')
+```
+
+## `dotfiles-secrets.ps1` — secrets, and the logon task
+
+Read `commands/.local/bin/dotfiles-secrets` first; the reasoning is identical and
+is not repeated. Two things differ on Windows.
+
+**The credential store is DPAPI.** The POSIX side keeps the machine identity in a
+mode-0600 file; NTFS has no mode bits, so this stores a `PSCredential` (client id
+as user name, client secret as password) via `Export-Clixml`, which encrypts the
+secret to this user on this machine — copy the file elsewhere and it is an
+unusable blob. Verified: the secret does not appear in the file, it round-trips
+in place, and the file ends up with a single owner-only ACL entry and inheritance
+disabled. Not SecretManagement/SecretStore: that is two modules to install and a
+vault password to unlock, which reintroduces the prompt-at-login problem the
+Linux side spent two attempts removing.
+
+```powershell
+pwsh -File windows\dotfiles-secrets.ps1 -SetIdentity     # prompts; stores to %LOCALAPPDATA%
+pwsh -File windows\dotfiles-secrets.ps1 -Check
+pwsh -File windows\dotfiles-secrets.ps1 -Cache
+pwsh -File windows\dotfiles-secrets.ps1 -Get NAME [-Fresh]
+```
+
+**The exit-code contract is deliberately the same as POSIX**, because that is
+what lets a consumer treat the two alike: `0` fetched, `78` nothing configured
+here, `69` configured but no infisical binary, `1` the fetch failed. Verified on
+this machine: 78 with no configuration, 69 with configuration and no binary.
+
+`install-secrets-task.ps1` registers the logon job — the counterpart of
+`dotfiles-secrets.service` and `com.dotfiles.secrets.plist`:
+
+```powershell
+pwsh -File windows\install-secrets-task.ps1 -WhatIf
+pwsh -File windows\install-secrets-task.ps1
+pwsh -File windows\install-secrets-task.ps1 -Remove
+```
+
+Its action is a `-Command` wrapper rather than a bare `-File` call for one
+reason: **Task Scheduler judges failure by exit code**, so with retries enabled
+it would re-run 78 and 69 forever — neither of which can clear by waiting. The
+wrapper maps both to 0 and lets a real failure through, exactly as the macOS
+plist does. Linux is the only platform that can afford to fail on 69, because
+`StartLimitBurst` bounds its retries there.
+
 ### Known gaps
 
 - `-Delete` does not remove directories it created, only links.
 - No `--adopt` equivalent: a real file is either reported or moved aside, never
   pulled into the repo.
-- Nothing re-runs this automatically. `dotfiles-sync` is bash over ssh and
+- Nothing re-runs the linker automatically. `dotfiles-sync` is bash over ssh and
   covers the WSL side only; a Windows pass is still to come.
+- **`dotfiles-secrets.ps1`'s fetch path is unverified.** infisical is not
+  installed on Windows yet (`infisical.infisical` is declared in
+  `groups/windows.toml`) and the `glacial-windows` client secret is held by the
+  user, so only the no-config (78), no-binary (69), cache-path, DPAPI round-trip
+  and timeout-and-kill paths have been exercised. `-SetIdentity` then `-Check` is
+  what closes that out.
+- The `windows` metapac key enables **only** the winget backend. Adding `mise`
+  there is a follow-up: mise belongs on PATH for GUI apps, but nothing has yet
+  decided which tools it should own on Windows, and an enabled backend with no
+  declarations reports every global tool as unmanaged.

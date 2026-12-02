@@ -781,6 +781,58 @@ Two things this depends on, neither of them local to these files:
   `macos-option-as-alt = true`; without it Option+e is a dead-key accent and no
   shell ever sees Alt+e.
 
+## Windows: a third platform, and stow cannot reach it
+
+`windows/` is **not a stow package** — stow only targets `$HOME`, and the whole
+point on Windows is that a program does *not* read `~/.config`. Like `greeter/`
+it is listed in `stow-status.sh`'s `not_packages`, so `mise run status` never
+reports it as unstowed. `windows/README.md` is the detail; what belongs here is
+the handful of rules that differ from every other host.
+
+**GNU stow is replaced, not configured.** `windows/dotfiles-link.ps1` walks the
+same package tree, honours `.stow-local-ignore` (with stow's real rule: a pattern
+containing `/` matches the package-relative path, one without it the basename,
+anchored at both ends) and `.stow-frozen` (an existing target for a frozen path
+is kept, since `skip-worktree` has no counterpart here). The deciding reason is
+not MSYS2 stow's copying: it is that **stow has one target directory per run and
+no way to rewrite a path per package**, while metapac on Windows reads
+`%APPDATA%\metapac` and ignores XDG entirely. Files only, never a directory
+link — the FOLDED hazard above applies identically. `git` is linked last because
+its hooks are POSIX shell under Git for Windows' `sh`, unverified.
+
+**There is no `mise` stow package to link** anywhere in this repo: mise rewrites
+`~/.config/mise/config.toml` on every `mise use -g`, so it is machine-local and
+untracked on every host. Windows gets mise **activated in `$PROFILE`** instead.
+
+**`$PROFILE` is inside OneDrive**, because Documents is redirected there and pwsh
+derives the path from `GetFolderPath("MyDocuments")`. Nothing may be linked into
+it: OneDrive does not reliably preserve a symlink, it would sync a repo file to
+every machine on the account, and a sync conflict would rewrite tracked source
+through the link. So `windows/profile.ps1` is **dot-sourced** from a small
+untracked `$PROFILE`, behind a `Test-Path` guard — that stub syncs to the
+account's other machines, where the path does not exist.
+
+**winget has no explicit-vs-dependency distinction.** `winget list` returns
+runtimes and redistributables alongside applications, so `groups/windows.toml`
+declares applications only, `metapac unmanaged` is expected to be noisy, and
+**`metapac clean` must never run on Windows** — it would offer to uninstall the
+Visual C++ runtime. `windows/metapac.ps1` refuses `clean` outright, before it
+even checks whether metapac is installed. The Arch bootstrap trick of "declare
+the explicit set as-is so unmanaged reports clean" has no winget equivalent. The
+`windows` key enables **only** the winget backend; the CLI toolchain on that
+machine belongs to the `wsl-ubuntu` key, and two owners for one tool class is
+what the one-owner rule forbids.
+
+**Secrets: same contract, different store.** `windows/dotfiles-secrets.ps1` keeps
+the machine identity in a DPAPI-encrypted `PSCredential` (`Export-Clixml`), not a
+mode-0600 file, because NTFS has no mode bits — and not in
+SecretManagement/SecretStore, which would reintroduce a vault password at login.
+Its exit codes are deliberately the POSIX script's: `0`, `78`, `69`, `1`. The
+logon job is a scheduled task (`windows/install-secrets-task.ps1`), and it wraps
+the call to map **78 and 69 to 0** for the launchd reason, not the systemd one:
+Task Scheduler judges failure by exit code and would retry a never-clearing
+condition forever. Linux is the only platform that can afford to fail on 69.
+
 ## Structure
 
 - **Cross-platform**: `atuin`, `atuin-ai-server`, `bash`, `fish`, `zsh`, `nvim`, `tmux`, `git`, `starship`, `yazi`, `lazygit`, `helix`, `metapac`, `workmux`, `tuicr`, `continue`, `ghostty`, `gh`, `gh-dash`, `rex`, `lig`

@@ -41,6 +41,14 @@ macos = ["brew", "cargo", "mise", "uv", "bun"]
 macos-personal = ["brew", "cargo", "mise", "uv", "bun"]
 macos-work = ["brew", "cargo", "mise", "uv", "bun"]
 wsl-ubuntu = ["apt", "bun", "cargo", "mise"]
+# Windows: winget ONLY, deliberately. The CLI toolchain on this machine lives in
+# WSL, which has its own key — a second owner for the same tool class is what the
+# "one owner per tool class" rule exists to prevent. uv is installed here, but as
+# a winget package rather than through the uv backend, for the same reason. Adding
+# the mise backend is a follow-up: mise belongs on PATH for GUI apps (plan step
+# 11), but nothing has yet decided which tools it should own on Windows, and an
+# enabled backend with no declarations reports every global tool as unmanaged.
+windows = ["winget"]
 
 [hostname_groups]
 arch = ["core", "desktop-arch"]
@@ -59,6 +67,11 @@ macos-personal = ["core", "macos", "macos-personal"]
 # group file; no other key reads it.
 macos-work = ["core", "macos", "macos-work"]
 wsl-ubuntu = ["core", "wsl-ubuntu"]
+# NOT "core". core.toml's lists are the cross-platform CLI/dev toolchain (cargo
+# crates, bun globals, the nvim tooling) and they belong to WSL on this machine.
+# Pulling core in here would ask winget for packages that have no winget IDs and
+# would give several tools two owners.
+windows = ["windows"]
 
 [arch]
 # Required: routes AUR installs through the aur-policy PreBuildCommand gate.
