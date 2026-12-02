@@ -1,11 +1,33 @@
+-- The AI gate (lua/ai-gate.lua) decides whether minuet exists on this host.
+-- Both halves below must honour it: plugins/ai.lua loads minuet with
+-- `cond = local_ai`, so with the gate closed the plugin is on disk but never
+-- loaded, and a source pointing at `minuet.blink` resolves to nothing on the
+-- completion path. See the module for the error that produced.
+local ai = require("ai-gate")
+
+local default_sources = { "lsp", "path", "snippets", "lazydev" }
+local providers = {
+  lazydev = { module = "lazydev.integrations.blink", score_offset = 100 },
+}
+if ai.enabled then
+  table.insert(default_sources, "minuet")
+  providers.minuet = {
+    name = "minuet",
+    module = "minuet.blink",
+    score_offset = 8, -- show AI completions above buffer/path, below LSP
+  }
+end
+
 return {
   { -- Autocompletion
     "saghen/blink.cmp",
     event = "VimEnter",
     version = "1.*",
     dependencies = {
-      -- AI completion
-      "milanglacier/minuet-ai.nvim",
+      -- AI completion. `cond`, matching the spec in plugins/ai.lua — a bare
+      -- `ai.enabled and "…" or nil` would leave a nil at index 1 of this list,
+      -- which stops ipairs dead and would drop LuaSnip and friends with it.
+      { "milanglacier/minuet-ai.nvim", cond = ai.enabled },
       -- Snippet Engine
       {
         "L3MON4D3/LuaSnip",
@@ -85,15 +107,11 @@ return {
       },
 
       sources = {
-        default = { "lsp", "path", "snippets", "lazydev", "minuet" },
-        providers = {
-          lazydev = { module = "lazydev.integrations.blink", score_offset = 100 },
-          minuet = {
-            name = "minuet",
-            module = "minuet.blink",
-            score_offset = 8, -- show AI completions above buffer/path, below LSP
-          },
-        },
+        default = default_sources,
+        -- BOTH halves are gated, not just `default`: blink.cmp's healthcheck
+        -- enumerates every configured provider, so a leftover `minuet` entry
+        -- here fails it even when nothing lists minuet as a source.
+        providers = providers,
       },
 
       snippets = { preset = "luasnip" },
