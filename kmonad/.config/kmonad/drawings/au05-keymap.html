@@ -30,7 +30,7 @@
 <body>
 <div class="card">
   <h1>Vibe Key (AU05) keymap</h1>
-  <div class="sub">kmonad <code>au05.kbd</code> · Linux / Hyprland · hold = 180 ms · double-tap window = 200 ms</div>
+  <div class="sub">Linux: kmonad <code>au05.kbd</code> · Mac: Karabiner <code>au05.json</code> · hold = 180 ms · double-tap window = 200 ms</div>
 
   <div class="row">
     <svg width="150" height="190" viewBox="0 0 150 190" aria-label="AU05 layout">
@@ -47,29 +47,30 @@
     </svg>
 
     <table>
-      <tr><th>Control</th><th>Tap</th><th>Double-tap</th><th>Hold</th></tr>
-      <tr><td class="c voice">Voice</td><td><kbd>Enter</kbd> send</td><td><kbd>Shift+Tab</kbd> mode</td><td><b>Dictate</b> (Hex, AU05 mic)</td></tr>
-      <tr><td class="c sel">Select</td><td><kbd>Space</kbd></td><td><kbd>Tab</kbd></td><td><kbd>Super</kbd> + nav</td></tr>
-      <tr><td class="c neg">Negative</td><td><kbd>Esc</kbd></td><td><kbd>q</kbd></td><td><kbd>Ctrl</kbd> + nav</td></tr>
-      <tr><td class="c knob">Knob press</td><td><kbd>j</kbd></td><td><kbd>k</kbd></td><td class="dash">—</td></tr>
-      <tr><td class="c knob">Knob turn</td><td colspan="3">clockwise <kbd>Down</kbd> · counter-clockwise <kbd>Up</kbd></td></tr>
+      <tr><th>Control</th><th>Tap</th><th>Double-tap</th><th>Hold · Linux</th><th>Hold · Mac</th></tr>
+      <tr><td class="c voice">Voice</td><td><kbd>Enter</kbd> send</td><td><kbd>Shift+Tab</kbd> mode</td><td><b>Dictate</b> (AU05 mic)</td><td><b>Dictate</b> (F13 → Hex)</td></tr>
+      <tr><td class="c sel">Select</td><td><kbd>Space</kbd></td><td><kbd>Tab</kbd></td><td><kbd>Super</kbd> + nav</td><td><kbd>Cmd</kbd> only</td></tr>
+      <tr><td class="c neg">Negative</td><td><kbd>Esc</kbd></td><td><kbd>q</kbd></td><td><kbd>Ctrl</kbd> + nav</td><td><kbd>Ctrl</kbd> + nav</td></tr>
+      <tr><td class="c knob">Knob press</td><td><kbd>j</kbd></td><td><kbd>k</kbd></td><td class="dash">—</td><td class="dash">—</td></tr>
+      <tr><td class="c knob">Knob turn</td><td colspan="4">clockwise <kbd>Down</kbd> · counter-clockwise <kbd>Up</kbd></td></tr>
     </table>
   </div>
 
   <h2>Nav: hold a modifier key, then use voice / knob</h2>
   <table>
-    <tr><th>While holding</th><th>Voice tap</th><th>Voice double</th><th>Knob press</th><th>Knob double</th><th>Moves</th></tr>
-    <tr><td class="c neg">Negative (Ctrl)</td><td><kbd>Ctrl+L</kbd> →</td><td><kbd>Ctrl+H</kbd> ←</td><td><kbd>Ctrl+J</kbd> ↓</td><td><kbd>Ctrl+K</kbd> ↑</td><td>tmux panes</td></tr>
-    <tr><td class="c sel">Select (Super)</td><td><kbd>Super+L</kbd> →</td><td><kbd>Super+H</kbd> ←</td><td><kbd>Super+J</kbd> ↓</td><td><kbd>Super+K</kbd> ↑</td><td>Hyprland windows</td></tr>
+    <tr><th>While holding</th><th>Voice tap</th><th>Voice double</th><th>Knob press</th><th>Knob double</th><th>Moves</th><th>Mac</th></tr>
+    <tr><td class="c neg">Negative (Ctrl)</td><td><kbd>Ctrl+L</kbd> →</td><td><kbd>Ctrl+H</kbd> ←</td><td><kbd>Ctrl+J</kbd> ↓</td><td><kbd>Ctrl+K</kbd> ↑</td><td>tmux panes</td><td>same</td></tr>
+    <tr><td class="c sel">Select (Super)</td><td><kbd>Super+L</kbd> →</td><td><kbd>Super+H</kbd> ←</td><td><kbd>Super+J</kbd> ↓</td><td><kbd>Super+K</kbd> ↑</td><td>Hyprland windows</td><td class="dash">Linux only</td></tr>
   </table>
 
   <h2>Dictation flow</h2>
   <table>
     <tr><td><b>Hold voice</b>, talk, release → text pastes → <b>tap voice</b> to send (<kbd>Enter</kbd>).</td></tr>
     <tr><td>Keyboard: hold <kbd>Super+Shift+T</kbd> (release <kbd>T</kbd> first) · <kbd>Super+Space</kbd> then <kbd>G</kbd> toggle, <kbd>C</kbd> cancel, <kbd>V</kbd> paste last — keyboard dictation uses the Razer mic.</td></tr>
+    <tr><td>Mac: hold voice = F13, Hex shortcut set to F13 (hold mode); Hex uses its selected mic. A key pressed within 200 ms of a tap can cancel the tap.</td></tr>
   </table>
 
-  <div class="note">Escape hatch: <code>systemctl --user stop kmonad-au05</code> returns the raw keys (Alt · kp-Enter · Esc · Space · Down · Up).</div>
+  <div class="note">Raw keys (Alt/Option · kp-Enter · Esc · Space · Down · Up) — Linux: <code>systemctl --user stop kmonad-au05</code> · Mac: disable the AU05 rule in Karabiner.</div>
 </div>
 </body>
 </html>
