@@ -110,6 +110,13 @@ the tmux look:
 The last four rows are set by one action. On each Mac, open the command
 palette and run **Apply Dotfiles App Settings**.
 
+One setting no action, config or preference file can set, so it is a manual step
+on each Mac: **Remote Control** (Settings > General; Settings > Server > Client
+Info in older builds). It lets other programs send the app actions. Without it,
+switching from tde (the portal, the nav, `tde jump`) and the `C-b C-s` picker fail
+with `Rex.app is not accepting actions`. It is the switch that lets actions in, so
+the action above cannot turn it on.
+
 ## Not ported
 
 - **flash.tmux**: Rex has Find, but no label jump.
@@ -129,7 +136,7 @@ entries. Both reuse a session with the same label, or create one.
   Remote Control. The palette has a fixed width and no preview pane.
 - `C-b C-s` (`sesh`) runs `rex-sesh` with fzf and previews in a floating layer.
   It switches the app with `rex -C <client> do session.select`, which the app
-  accepts only with Settings > Server > Client Info > Remote Control on.
+  accepts only with Remote Control on (see [Styling](#styling)).
 
 **To check on Rex updates:** whether `rex.ui.pick` gets a preview pane or a
 width option, or a config action can wait for a popup to exit. Either change
