@@ -68,6 +68,7 @@ Stacked branches are managed by **git-spice**. The binary is `git-spice` — nev
 |---------|------|
 | [`ghostty`](ghostty/README.md) | the session terminal |
 | [`tmux`](tmux/README.md) | multiplexer, popups, plugins |
+| [`tde`](tde/README.md) | terminal development environment: shared config, machine-local drop-ins |
 | [`wezterm`](wezterm/README.md) | cross-platform fallback |
 | [`zellij`](zellij/README.md) | alternate multiplexer |
 | [`kitty`](kitty/README.md) | ⚠️ package layout is wrong — see its README |

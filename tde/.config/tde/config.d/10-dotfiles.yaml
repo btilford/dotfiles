@@ -1,0 +1,11 @@
+# tde settings shared by every machine, from ~/dotfiles (tde/README.md).
+#
+# tde reads ~/.config/tde/config.yaml, then config.d/*.yaml in name order; a later
+# file wins key by key, and `tickets.sources` merges by each source's `name`. tde
+# never writes config.d/, so this file is safe to stow.
+#
+# Machine-only settings (a work ticket source, for one) go in
+# config.d/90-local.yaml on that machine, outside any repo.
+#
+# Nothing is shared yet: every machine runs tde's defaults. Add a key here when it
+# should be the same everywhere; `tde config show` says which file set each value.
