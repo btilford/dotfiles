@@ -1,0 +1,12 @@
+# nvim package: files that must not be linked into $HOME.
+#
+# lazy.nvim rewrites lazy-lock.json on every :Lazy update. As a stow link, each
+# update wrote through into the repo and showed up as a diff on whatever branch was
+# checked out. Unlinked, nvim keeps its own copy and the repo copy changes only
+# when it is copied back on purpose (see README.md).
+#
+# A package-local file REPLACES stow's built-in list instead of adding to it, so
+# the defaults this package relies on are repeated here.
+\.config/nvim/lazy-lock\.json
+README.*
+\.gitignore

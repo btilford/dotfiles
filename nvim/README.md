@@ -7,7 +7,7 @@ Stow package. `stow --no-folding nvim` from `~/dotfiles`.
 | `.config/nvim/init.lua` | entry point |
 | `.config/nvim/lua/{options,mappings,autocommands}.lua` | core settings |
 | `.config/nvim/lua/plugins/*.lua` | one file per plugin/topic — ~45 of them |
-| `.config/nvim/lazy-lock.json` | plugin lockfile (⚠️ see below) |
+| `.config/nvim/lazy-lock.json` | tracked, not stowed (see below) |
 | `.config/nvim/filetype.lua`, `ghostty.vim` | filetype + ghostty config syntax |
 | `.config/vim/.vimrc`, `.vimrc`, `.ideavimrc` | plain vim and IdeaVim |
 | `.markdownlint-cli2.yaml` | user-global markdownlint config |
@@ -27,22 +27,29 @@ Mason via `mason-tool-installer`. Neither is declared in
 [`metapac`](../metapac) — two managers claiming the same tool breaks
 sync/clean semantics.
 
-⚠️ **`lazy-lock.json` is meant to be unstowed, and is not.** It is listed in the
-repo-root `.stow-local-ignore` — but stow reads that file from the *package*
-directory, never from the parent, so the entry has never applied:
+`lazy-lock.json` is tracked here but not stowed. `nvim/.stow-local-ignore`
+keeps stow off it, so each machine keeps a real copy at
+`~/.config/nvim/lazy-lock.json`. Before, the lockfile was a stow link, and every
+`:Lazy update` wrote through it into the repo. Each plugin bump then showed up as
+a diff on the branch that happened to be checked out.
 
-```console
-$ stow --no-folding -n -v -t /tmp/probe nvim | grep lazy-lock
-LINK: .config/nvim/lazy-lock.json => .../nvim/.config/nvim/lazy-lock.json
+That ignore file replaces stow's built-in list, so it repeats `README.*` and
+`.gitignore`.
+
+To use the pinned versions on a new machine, copy the repo lockfile into place,
+then restore the plugins:
+
+```sh
+cp ~/dotfiles/nvim/.config/nvim/lazy-lock.json ~/.config/nvim/
+nvim --headless "+Lazy! restore" +qa
 ```
 
-So `:Lazy update` writes through the symlink into the repo. In practice that is
-survivable — the lockfile *is* something this repo wants to track — but it means
-plugin bumps land as an unrequested diff on whatever branch is checked out.
+To publish a plugin bump, run `:Lazy update`, then copy the local lockfile back
+into the repo on a branch made for it:
 
-Moving the entry into an `nvim/.stow-local-ignore` fixes it, with one catch: a
-package-local ignore file **replaces** stow's built-in list rather than adding to
-it, so it would also have to name `README.*` and `CLAUDE.md`.
+```sh
+cp ~/.config/nvim/lazy-lock.json ~/dotfiles/nvim/.config/nvim/
+```
 
 ## The AI gate tests the endpoint, not the machine
 
