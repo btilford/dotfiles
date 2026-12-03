@@ -1067,6 +1067,7 @@ glab auth login --hostname <host>          # then: mise run glab:config, PER CLO
 install -m 600 ~/.config/aerc/accounts.conf{.example,}   # then fill it in
 launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.dotfiles.ollama.plist  # macOS
 launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.dotfiles.secrets.plist  # macOS: login-time secrets cache
+launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.dotfiles.clipborg.plist  # macOS: clipborg daemon at login
 mise run setup:ollama-roles                # role/* aliases; RE-RUN AFTER ollama pull
 mise run setup:atuin-ai-server             # docker: atuin-ai-server on 127.0.0.1:8080
 mise run setup:openrig                     # OpenRig on node 24, localhost-only; NEVER `rig setup`

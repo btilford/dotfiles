@@ -14,6 +14,10 @@ brew = { packages = [
   # desktop-arch.toml alongside discordo-git (a TUI client), which has no brew
   # package, so the Mac gets the desktop client only.
   "discord",
+  # GitLab Runner: this Mac is the macOS build runner for clipborg (shell executor,
+  # project-scoped, tagged macos). Its config.toml holds the runner token and is
+  # written by `gitlab-runner register`, so it is NOT tracked here.
+  "gitlab-runner",
   # Obsidian, for the personal vault. homebrew-cask core, no tap.
   "obsidian",
   # Syncthing carries the vault to this Mac: it shares ~/Documents with the Arch
