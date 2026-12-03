@@ -83,15 +83,21 @@ end
 if u.has("clipborg") then
   bind("v", "clipborg_popup")
 end
--- Agents: prefix b toggles the tde nav where tde exports it, as in tmux.conf.
--- Without tde, rex's Activity sidebar, which reads agent status natively.
+-- Agents, as in tmux.conf: where tde exports them, prefix b toggles the tde nav
+-- and prefix e opens the tde dashboard. Without tde, rex's Activity sidebar and
+-- the workmux dashboard. tde has no diff view, so D stays workmux.
 if tde.owns(P .. "a>n") then
   bind("b", "tde_nav")
 else
   bind("b", "client.sidebar.activity.toggle")
 end
-if u.has("workmux") then
+local has_workmux = u.has("workmux")
+if tde.owns(P .. "a>d") then
+  bind("e", "tde_dash")
+elseif has_workmux then
   bind("e", "workmux_dashboard")
+end
+if has_workmux then
   bind("shift+d", "workmux_diff") -- D
 end
 
