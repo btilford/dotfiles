@@ -51,8 +51,8 @@ bind("k", "pane.focus.up")
 bind("l", "pane.focus.right")
 
 -- ── Sessions ─────────────────────────────────────────────────────────────────
--- With tde installed these two are tde's (portal, sessions view), as in tmux.conf.
-bind("shift+s", "sesh_pick") -- S  sesh picker, in the command palette
+-- With tde installed, C-s is tde's portal and S its sessions view, as in tmux.conf.
+-- The palette picker (sesh_pick) has no key; open it from the command palette.
 bind("ctrl+s", "sesh") -- the fzf sesh picker in a popup (needs Remote Control)
 bind("s", "session.switch") -- choose-session
 bind("w", "session.switch") -- choose-tree
