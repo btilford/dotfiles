@@ -899,7 +899,12 @@ PanelWindow {
                     return false;
                 if (!q.length)
                     return true;
-                const hay = (d.name + " " + (d.genericName || "") + " " + (d.comment || "")).toLowerCase();
+                // The program name too, so typing a binary (`clipborg-gui`) finds its entry and
+                // icon instead of only the run-command fallback; and Keywords=, which every
+                // entry declares for exactly this and nothing here read.
+                const prog = d.command && d.command.length ? String(d.command[0]).split("/").pop() : "";
+                const hay = (d.name + " " + (d.genericName || "") + " " + (d.comment || "") + " "
+                             + (d.keywords || []).join(" ") + " " + prog).toLowerCase();
                 return hay.includes(q);
             }).sort((a, b) => a.name.localeCompare(b.name));
             // Alphabetical FIRST, then ranked: the alphabetical order is what rankGroup falls
