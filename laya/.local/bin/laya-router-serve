@@ -1,0 +1,50 @@
+#!/bin/sh
+# Start laya-serve for the vault-db router (`vdb route serve`). Used by
+# laya.service on Linux; the macOS plist inlines the same steps.
+#
+# Bind: loopback unless BOTH LAYA_HOST is non-loopback AND
+# LAYA_ALLOW_PUBLIC=1. laya-serve has no auth and defaults to 0.0.0.0, so a
+# stray LAYA_HOST alone (local.env reaches every user unit through
+# environment.d) must never open it to the LAN. The serving box sets both in an
+# untracked drop-in; see laya/README.md.
+#
+# Model cache: the shared local.env points HF_HUB_CACHE at the serving box's
+# model store. On any machine where that directory does not exist, fall back to
+# the per-user cache instead of failing to find the weights.
+set -eu
+
+bin_dir="$HOME/.local/bin"
+vdb="$bin_dir/vdb"
+laya="$bin_dir/laya-serve"
+
+for b in "$vdb" "$laya"; do
+  if [ ! -x "$b" ]; then
+    echo "laya-router-serve: $b not found; see laya/README.md (Install)" >&2
+    exit 69 # EX_UNAVAILABLE
+  fi
+done
+
+if [ -n "${HF_HUB_CACHE:-}" ] && [ ! -d "$HF_HUB_CACHE" ]; then
+  unset HF_HUB_CACHE HF_TOKEN_PATH
+  HF_HOME="$HOME/.cache/huggingface"
+  export HF_HOME
+fi
+
+host="${LAYA_HOST:-127.0.0.1}"
+set -- --host "$host"
+case "$host" in
+  127.0.0.1 | ::1 | localhost) ;;
+  *)
+    if [ "${LAYA_ALLOW_PUBLIC:-0}" != 1 ]; then
+      echo "laya-router-serve: LAYA_HOST=$host without LAYA_ALLOW_PUBLIC=1; binding 127.0.0.1" >&2
+      host=127.0.0.1
+      set -- --host "$host"
+    else
+      set -- "$@" --allow-public
+    fi
+    ;;
+esac
+LAYA_HOST="$host"
+export LAYA_HOST
+
+exec "$vdb" route serve "$@" --laya-bin "$laya"
