@@ -10,6 +10,7 @@
 --   nav.lua    C-hjkl / M-hjkl, vim-aware (the tmux.nvim contract)
 --   popups.lua sesh picker, edit-output, tuicr, gh dash, clipborg, scratch
 --   keys.lua   the C-b prefix table
+--   tde.lua    tde's binds, from `tde keys export rex`; they win over keys.lua
 --   hosts.private.lua  rex.host{} declarations, from private-dotfiles (optional)
 
 require("nav")
