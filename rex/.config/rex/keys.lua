@@ -51,8 +51,8 @@ bind("k", "pane.focus.up")
 bind("l", "pane.focus.right")
 
 -- ── Sessions ─────────────────────────────────────────────────────────────────
--- With tde installed these two are tde's (portal, sessions view), as in tmux.conf.
-bind("shift+s", "sesh_pick") -- S  sesh picker, in the command palette
+-- With tde installed, C-s is tde's portal and S its sessions view, as in tmux.conf.
+-- The palette picker (sesh_pick) has no key; open it from the command palette.
 bind("ctrl+s", "sesh") -- the fzf sesh picker in a popup (needs Remote Control)
 bind("s", "session.switch") -- choose-session
 bind("w", "session.switch") -- choose-tree
@@ -83,9 +83,13 @@ end
 if u.has("clipborg") then
   bind("v", "clipborg_popup")
 end
--- Agents: rex's Activity sidebar reads agent status natively (program status
--- protocol + the agent hooks), so it takes over from `workmux sidebar`.
-bind("b", "client.sidebar.activity.toggle")
+-- Agents: prefix b toggles the tde nav where tde exports it, as in tmux.conf.
+-- Without tde, rex's Activity sidebar, which reads agent status natively.
+if tde.owns(P .. "a>n") then
+  bind("b", "tde_nav")
+else
+  bind("b", "client.sidebar.activity.toggle")
+end
 if u.has("workmux") then
   bind("e", "workmux_dashboard")
   bind("shift+d", "workmux_diff") -- D

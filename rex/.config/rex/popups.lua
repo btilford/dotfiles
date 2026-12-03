@@ -45,7 +45,7 @@ rex.action({
   end,
 })
 
--- prefix + S: the same picker in the command palette. Live rex sessions first, then
+-- The same picker in the command palette, with no key bound. Live rex sessions first, then
 -- sesh.toml and zoxide entries. It switches through rex.client.queue, so it needs no Remote Control.
 local HOME = os.getenv("HOME") or ""
 
