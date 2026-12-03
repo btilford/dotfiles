@@ -39,13 +39,41 @@ local function login_path()
   -- and every u.has() guard on them left its keys unbound. `-i` would run the
   -- whole interactive startup (lig, atuin) on each config load, so append the
   -- per-user bin dirs instead, after the system ones.
+  local function append(dir)
+    if not (":" .. path .. ":"):find(":" .. dir .. ":", 1, true) then
+      path = path .. ":" .. dir
+    end
+  end
   local home = os.getenv("HOME")
   if home then
     for _, dir in ipairs({ "/.cargo/bin", "/.local/bin", "/.local/share/mise/shims" }) do
-      dir = home .. dir
-      if not (":" .. path .. ":"):find(":" .. dir .. ":", 1, true) then
-        path = path .. ":" .. dir
-      end
+      append(home .. dir)
+    end
+  end
+  -- rex itself: Rex puts its CLI on PATH only inside its terminals
+  -- ($REX_BIN_DIR), so a binding that runs tde (which runs rex) found no rex:
+  -- "tde nav --toggle failed: running rex: No such file or directory". On
+  -- macOS the CLI lives in the app bundle and beside the server; each is added
+  -- only where it exists.
+  local function has_rex(dir)
+    local f = io and io.open(dir .. "/rex", "r")
+    if f then
+      f:close()
+      return true
+    end
+    return false
+  end
+  local rex_dirs = { "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS" }
+  if home then
+    table.insert(
+      rex_dirs,
+      home
+        .. "/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS"
+    )
+  end
+  for _, dir in ipairs(rex_dirs) do
+    if has_rex(dir) then
+      append(dir)
     end
   end
   return path
