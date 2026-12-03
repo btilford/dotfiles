@@ -5,9 +5,17 @@
 -- for a which-key style list after C-b.
 
 local u = require("util")
+local tde = require("tde")
+
+-- tde first: it owns every key it exports (see tde.lua), and bind() below
+-- skips those, so a key here is only a fallback where tde is not installed.
+tde.setup()
 
 local P = "ctrl+b>"
 local function bind(k, action, args)
+  if tde.owns(P .. k) then
+    return
+  end
   rex.bind(P .. k, action, args)
 end
 
@@ -43,6 +51,7 @@ bind("k", "pane.focus.up")
 bind("l", "pane.focus.right")
 
 -- ── Sessions ─────────────────────────────────────────────────────────────────
+-- With tde installed these two are tde's (portal, sessions view), as in tmux.conf.
 bind("shift+s", "sesh_pick") -- S  sesh picker, in the command palette
 bind("ctrl+s", "sesh") -- the fzf sesh picker in a popup (needs Remote Control)
 bind("s", "session.switch") -- choose-session

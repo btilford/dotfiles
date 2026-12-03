@@ -33,8 +33,22 @@ end
 local function login_path()
   local shell = os.getenv("SHELL") or "sh"
   local r = rex.exec({ shell, "-l", "-c", "printenv PATH" }, { stderr = false, timeout = 5 })
-  local path = r and r.ok and r.stdout:match("([^\n]+)\n*$")
-  return path or os.getenv("PATH")
+  local path = r and r.ok and r.stdout:match("([^\n]+)\n*$") or os.getenv("PATH") or ""
+  -- A login shell is not an interactive one: ~/.cargo/bin is added only by the
+  -- interactive zshrc (50-custom), so tde, tuicr and clipborg were missing here
+  -- and every u.has() guard on them left its keys unbound. `-i` would run the
+  -- whole interactive startup (lig, atuin) on each config load, so append the
+  -- per-user bin dirs instead, after the system ones.
+  local home = os.getenv("HOME")
+  if home then
+    for _, dir in ipairs({ "/.cargo/bin", "/.local/bin", "/.local/share/mise/shims" }) do
+      dir = home .. dir
+      if not (":" .. path .. ":"):find(":" .. dir .. ":", 1, true) then
+        path = path .. ":" .. dir
+      end
+    end
+  end
+  return path
 end
 local PATH = login_path()
 
