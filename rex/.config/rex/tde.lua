@@ -37,33 +37,37 @@ local function popup(ctx, argv)
   u.popup(ctx, argv, FLOAT)
 end
 
+-- tde by its full path: a popup's block runs its command with the server's bare
+-- PATH, which has no ~/.cargo/bin, so a bare "tde" is not found there.
+local TDE = u.which("tde") or "tde"
+
 -- Action name -> what it does. A name from a newer tde with no entry here is
 -- left unbound rather than bound to an action that does not exist.
 local function action_for(name)
   if name == "tde_portal" then
-    return popup, { "tde", "portal" }
+    return popup, { TDE, "portal" }
   elseif name == "tde_attention" then
-    return popup, { "tde", "portal", "--attention" }
+    return popup, { TDE, "portal", "--attention" }
   elseif name == "tde_dash" then
-    return popup, { "tde", "dash" }
+    return popup, { TDE, "dash" }
   elseif name == "tde_nav" then
-    return run, { "tde", "nav", "--toggle" }
+    return run, { TDE, "nav", "--toggle" }
   elseif name == "tde_context" then
-    return run, { "tde", "context", "--toggle" }
+    return run, { TDE, "context", "--toggle" }
   elseif name == "tde_cmd" then
-    return run, { "tde", "cmd", "--open" }
+    return run, { TDE, "cmd", "--open" }
   end
   local upper = name:match("^tde_jump_upper_(%a)$")
   if upper then
-    return run, { "tde", "jump", upper:upper() }
+    return run, { TDE, "jump", upper:upper() }
   end
   local letter = name:match("^tde_jump_(%a)$")
   if letter then
-    return run, { "tde", "jump", letter }
+    return run, { TDE, "jump", letter }
   end
   local view = name:match("^tde_portal_([%w_-]+)$")
   if view then
-    return popup, { "tde", "portal", "--view", view }
+    return popup, { TDE, "portal", "--view", view }
   end
   return nil
 end
