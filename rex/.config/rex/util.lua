@@ -88,6 +88,13 @@ function M.exec(argv, opts)
   return rex.exec(argv, opts)
 end
 
+-- bin's full path on the login PATH, or nil. A block started with a command (a
+-- popup) runs it with the server's bare PATH, so a command there needs this.
+function M.which(bin)
+  local r = M.exec({ "sh", "-c", 'command -v "$1"', "sh", bin }, { stderr = false })
+  return r ~= nil and r.ok and r.stdout:match("^(/[^\n]+)") or nil
+end
+
 -- True when bin is on the login PATH: the tmux.conf `if-shell 'command -v'` guard.
 function M.has(bin)
   local r = M.exec({ "sh", "-c", 'command -v "$1"', "sh", bin }, { stdout = false, stderr = false })
