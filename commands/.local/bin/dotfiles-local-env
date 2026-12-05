@@ -94,11 +94,13 @@ cmd_check() {
     #    and arrive via the session cache. A token here is both a plaintext
     #    credential on disk AND, since the file is tracked in the private repo,
     #    a credential heading into git history.
+    #    A name ending _PATH or _FILE (HF_TOKEN_PATH) points AT a credential file
+    #    rather than holding one, so it is exempt: the match is on names only.
     local creds
-    creds=$(grep -oE '^[[:space:]]*[A-Za-z_]*(TOKEN|API_KEY|APIKEY|PASSWORD|SECRET|PASSWD)[A-Za-z_]*' "$env_file" 2> /dev/null | tr -d ' ' || true)
+    creds=$(grep -oE '^[[:space:]]*[A-Za-z_]*(TOKEN|API_KEY|APIKEY|PASSWORD|SECRET|PASSWD)[A-Za-z_]*' "$env_file" 2> /dev/null | tr -d ' ' | grep -vE '_(PATH|FILE)$' || true)
     if [ -n "$creds" ]; then
       printf '  ✗ %s holds credential-shaped keys — move them to Infisical:\n' "$env_file"
-      printf '      %s\n' $creds
+      printf '%s\n' "$creds" | sed 's/^/      /'
       printf '      then: dotfiles-secrets --get <NAME>, or let the session cache export it\n'
       missing=$((missing + 1))
     fi
@@ -111,7 +113,7 @@ cmd_check() {
     atuin=$(grep -oE '^[[:space:]]*ATUIN_[A-Za-z0-9_]*' "$env_file" 2> /dev/null | tr -d ' ' || true)
     if [ -n "$atuin" ]; then
       printf '  ✗ %s holds ATUIN_* keys — an empty one breaks every atuin command:\n' "$env_file"
-      printf '      %s\n' $atuin
+      printf '%s\n' "$atuin" | sed 's/^/      /'
       printf '      move them to ~/.config/{fish/conf.d/99-local.fish,bashrc/99-local,zshrc/99-local}\n'
       missing=$((missing + 1))
     fi
