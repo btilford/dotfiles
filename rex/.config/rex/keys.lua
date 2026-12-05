@@ -37,6 +37,10 @@ end
 bind("shift+5", "pane.split", { direction = "right" }) -- %
 bind("shift+'", "pane.split", { direction = "down" }) -- "
 bind("z", "pane.zoom")
+-- Recent panes in this session, alt-tab style, skipping tde's own (nav.lua's
+-- focus_recent; alt+; walks every session).
+bind("tab", "focus_recent", { direction = "back", scope = "session" })
+bind("shift+tab", "focus_recent", { direction = "forward", scope = "session" })
 bind("x", "pane.close")
 bind("o", "pane.focus_next")
 bind(";", "pane.focus_previous")
