@@ -64,7 +64,8 @@ end
 
 -- Recent panes, as alt-tab does windows: `back` goes to the pane used before
 -- this one, across windows and sessions; presses within WALK seconds of each
--- other keep stepping further back, and `forward` retraces the walk. After a
+-- other (Tab again after the prefix, which repeats) keep stepping further back,
+-- and `forward` retraces the walk. After a
 -- pause a press starts a new walk from where focus is, so two presses apart
 -- toggle between the last two panes.
 --
@@ -115,6 +116,9 @@ rex.action({
   title = "Focus Recent Pane",
   category = "Pane",
   args = { direction = "string" },
+  -- After the prefix, Tab and shift+Tab repeat without it (tmux's bind -r), so
+  -- C-b Tab Tab Tab walks three panes back.
+  repeats = true,
   run = function(ctx, args)
     local now = os.time()
     local fresh = now - walk.time > WALK
