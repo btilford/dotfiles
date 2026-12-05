@@ -173,7 +173,9 @@ rex.action({
   end,
 })
 
--- No prefix, as alt-tab: hold Alt and tap Tab to walk back, shift+Tab forward.
--- (C-Tab is the app's own tab switcher; keys.lua also binds C-b Tab.)
-rex.bind("alt+tab", "focus_recent", { direction = "back" })
-rex.bind("alt+shift+tab", "focus_recent", { direction = "forward" })
+-- No prefix: hold Alt and tap ` to walk back, shift+` forward, as macOS's
+-- alt-` cycles one app's windows. Not alt-tab: AeroSpace takes alt-tab and
+-- alt-shift-tab for workspaces before Rex sees them. C-Tab is the app's own tab
+-- switcher; keys.lua also binds C-b Tab.
+rex.bind("alt+`", "focus_recent", { direction = "back" })
+rex.bind("alt+shift+`", "focus_recent", { direction = "forward" })
