@@ -172,3 +172,8 @@ rex.action({
     show(ctx, walk.at)
   end,
 })
+
+-- No prefix, as alt-tab: hold Alt and tap Tab to walk back, shift+Tab forward.
+-- (C-Tab is the app's own tab switcher; keys.lua also binds C-b Tab.)
+rex.bind("alt+tab", "focus_recent", { direction = "back" })
+rex.bind("alt+shift+tab", "focus_recent", { direction = "forward" })
