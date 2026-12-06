@@ -13,6 +13,7 @@ emulator gets used when something has to spawn one.
 | `.config/xdg-terminals.list` | Preferred emulators for `Terminal=true` desktop entries (xdg-terminal-exec spec). ghostty first. |
 | `.local/share/applications/ghostty-yazi.desktop` | Directory handler: `ghostty -e yazi %f`. |
 | `.local/share/applications/com.anthropic.Claude.desktop` | Claude Desktop override. Adds `--password-store=kwallet6`. |
+| `.config/electron-flags.conf` | `--password-store=kwallet6` for every app on Arch's system Electron (Element). Without it Element shows an "unsupported keyring" dialog at every login. |
 | `.local/share/dbus-1/services/org.freedesktop.secrets.service` | Routes `org.freedesktop.secrets` to ksecretd, not gnome-keyring. |
 
 ## Why the directory handler exists
