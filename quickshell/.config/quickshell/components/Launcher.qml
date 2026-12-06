@@ -476,12 +476,15 @@ PanelWindow {
     }
     // A command counts as a GUI program when its program has a desktop entry that does not
     // run in a terminal. Read fresh at Enter: cheap, and always the current app list.
-    function isGuiCommand(cmd) {
+    function programOf(cmd) {
         const words = cmd.trim().split(/\s+/).filter(w => w.indexOf("=") < 0 || w.startsWith("-"));
         let prog = words.length ? words[0] : "";
         if (prog === "env" || prog === "exec" || prog === "nohup" || prog === "setsid")
             prog = words.length > 1 ? words[1] : "";
-        prog = prog.split("/").pop();
+        return prog.split("/").pop();
+    }
+    function isGuiCommand(cmd) {
+        const prog = root.programOf(cmd);
         if (!prog.length)
             return false;
         for (const d of DesktopEntries.applications.values) {
@@ -491,6 +494,121 @@ PanelWindow {
                 return true;
         }
         return false;
+    }
+
+    // ---- one-shot detection for non-GUI commands ----
+    // A CLI command with no desktop entry used to go to the terminal every time, so a one-shot
+    // like `mullvad connect` opened a window for 27ms of work. atuin knows better: it records
+    // how long each run took. A command whose recent runs all finished in under a second is a
+    // one-shot and runs detached; anything slower (nvim, ssh, a pager, a build) or with no
+    // usable history goes to the terminal as before. The exact command line decides when it
+    // has history, else any command line of the same program does.
+    readonly property int quickRunMs: 1000
+    readonly property int quickRunSamples: 5
+    property var runPending: null
+    // atuin's {duration} is human-readable: "27ms", "1m", "1m 3s". -1 when it cannot be read.
+    function durationMs(s) {
+        const units = {
+            ns: 1e-6,
+            us: 1e-3,
+            "µs": 1e-3,
+            ms: 1,
+            s: 1000,
+            m: 60000,
+            h: 3600000,
+            d: 86400000
+        };
+        let total = 0;
+        const parts = String(s).trim().split(/\s+/).filter(t => t.length);
+        for (const t of parts) {
+            const m = t.match(/^(\d+(?:\.\d+)?)(ns|us|µs|ms|s|m|h|d)$/);
+            if (!m)
+                return -1;
+            total += parseFloat(m[1]) * units[m[2]];
+        }
+        return parts.length ? total : -1;
+    }
+    function isQuickRun(cmd, text) {
+        const want = cmd.trim();
+        const prog = root.programOf(want);
+        const exact = [];
+        const same = [];
+        // atuin prints oldest first; newest first here
+        for (const rec of text.split("\u0000").reverse()) {
+            const f = rec.split("\t");
+            if (f.length < 3)
+                continue;
+            const ms = root.durationMs(f[0]);
+            // exit -1: atuin never saw the command end (killed shell, imported history)
+            if (ms < 0 || f[1].trim() === "-1")
+                continue;
+            const c = f.slice(2).join("\t").trim();
+            if (c === want)
+                exact.push(ms);
+            else if (root.programOf(c) === prog)
+                same.push(ms);
+        }
+        const pool = (exact.length ? exact : same).slice(0, root.quickRunSamples);
+        return pool.length > 0 && pool.every(ms => ms < root.quickRunMs);
+    }
+    function startRun(item, alt) {
+        root.runPending = {
+            cmd: item.cmd,
+            cwd: item.cwd || Quickshell.env("HOME"),
+            alt: alt
+        };
+        runProbe.running = false;
+        runProbe.command = ["atuin", "search", "--author", "$all-user", "--filter-mode", "global", "--search-mode", "prefix", "--limit", "200", "--print0", "--format", "{duration}\t{exit}\t{command}", "--", root.programOf(item.cmd)];
+        runProbe.running = true;
+        runProbeTimeout.restart();
+    }
+    function finishRun(quick) {
+        const p = root.runPending;
+        if (!p)
+            return;
+        root.runPending = null;
+        runProbeTimeout.stop();
+        runProbe.running = false;
+        if (quick !== p.alt)
+            root.runDetached(p.cmd, p.cwd, true);
+        else
+            root.runInTerminal(p.cmd, p.cwd);
+    }
+    // The command runs in $SHELL, the shell it was typed in: its syntax, and its PATH. The
+    // daemon's own PATH has no ~/.cargo/bin or mise shims, and `sh -lc` adds neither, so
+    // `tde dash` from history failed with "command not found".
+    // `report`: a CLI one-shot has no window, so its output goes to a notification. Fast is
+    // not the same as silent: `git status` and `mullvad status` are 14ms commands whose output
+    // IS the point. Output on success = a normal notification with the tail; no output = none;
+    // a non-zero exit = critical. Not for GUI programs: capturing their output would buffer an
+    // app's whole log until it quits.
+    function runDetached(cmd, cwd, report) {
+        const shell = Quickshell.env("SHELL") || "/bin/sh";
+        const label = root.programOf(cmd) || "command";
+        if (report)
+            Quickshell.execDetached(["sh", "-c", 'cd -- "$1" 2>/dev/null || cd; out=$("$3" -c "$2" </dev/null 2>&1); rc=$?; ' + 'tail=$(printf %s "$out" | tail -n 12); ' + 'if [ "$rc" -ne 0 ]; then notify-send -a launcher -u critical "$4 failed (exit $rc)" "$tail"; ' + 'elif [ -n "$tail" ]; then notify-send -a launcher "$5" "$tail"; fi', "launcher-run", cwd, cmd, shell, label, cmd.trim().split("\n")[0]]);
+        else
+            Quickshell.execDetached(["sh", "-c", 'cd -- "$1" 2>/dev/null || cd; exec "$3" -c "$2"', "launcher-run", cwd, cmd, shell]);
+    }
+    function runInTerminal(cmd, cwd) {
+        const shell = Quickshell.env("SHELL") || "/bin/sh";
+        Quickshell.execDetached([root.termScript, "--cwd", cwd, "--label", cmd.trim().split(/\s+/)[0].split("/").pop(), "--hold", "shell", "--", shell, "-c", cmd]);
+    }
+    Process {
+        id: runProbe
+        environment: root.atuinEnv
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (root.runPending)
+                    root.finishRun(root.isQuickRun(root.runPending.cmd, this.text));
+            }
+        }
+    }
+    // atuin stuck or missing: the terminal, as before this existed
+    Timer {
+        id: runProbeTimeout
+        interval: 1500
+        onTriggered: root.finishRun(false)
     }
 
     // ---- threads (coding-agent conversations atuin captured), through its CLI ----
@@ -1439,19 +1557,18 @@ PanelWindow {
             close();
         } else if (item.kind === "run") {
             LauncherStore.record("run", item.cmd, item.label);
-            // Enter: a GUI program runs detached, anything else in the terminal target, where
-            // the window stays on a shell once the command ends (as if you had typed it there).
-            // Shift+Enter does the other one. Both start in the folder the command last ran in.
-            // The command runs in $SHELL, the shell it was typed in: its syntax, and its PATH.
-            // The daemon's own PATH has no ~/.cargo/bin or mise shims, and `sh -lc` adds
-            // neither, so `tde dash` from history failed with "command not found".
-            const gui = root.isGuiCommand(item.cmd);
-            const cwd = item.cwd || Quickshell.env("HOME");
-            const shell = Quickshell.env("SHELL") || "/bin/sh";
-            if (gui !== alt)
-                Quickshell.execDetached(["sh", "-c", 'cd -- "$1" 2>/dev/null || cd; exec "$3" -c "$2"', "launcher-run", cwd, item.cmd, shell]);
-            else
-                Quickshell.execDetached([root.termScript, "--cwd", cwd, "--label", item.cmd.trim().split(/\s+/)[0].split("/").pop(), "--hold", "shell", "--", shell, "-c", item.cmd]);
+            // Enter: a GUI program, or a one-shot CLI command (see isQuickRun), runs detached;
+            // anything else in the terminal target, where the window stays on a shell once the
+            // command ends (as if you had typed it there). Shift+Enter does the other one. Both
+            // start in the folder the command last ran in.
+            if (root.isGuiCommand(item.cmd)) {
+                if (alt)
+                    root.runInTerminal(item.cmd, item.cwd || Quickshell.env("HOME"));
+                else
+                    root.runDetached(item.cmd, item.cwd || Quickshell.env("HOME"), false);
+            } else {
+                root.startRun(item, alt);
+            }
             close();
         } else if (item.kind === "file") {
             if (item.isDir) {

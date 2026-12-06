@@ -57,9 +57,15 @@ clock on the vertical monitors).
   search --author $all-user`, so the agents' recorded Bash calls stay out), ranked by selection
   history, newest first otherwise; combi shows the top 5. **Ctrl+H** cycles the history scope:
   all hosts -> this host -> this folder (the directory of the last command run on this host).
-  **Enter**: a command whose program has a desktop entry with `Terminal=false` runs detached;
-  anything else runs in the terminal target in the folder it last ran in, and the window drops
-  into `$SHELL` when it ends (`--hold shell`). **Shift+Enter** does the other one, **Ctrl+Y**
+  **Enter**: a command whose program has a desktop entry with `Terminal=false` runs detached.
+  So does a **one-shot CLI command**: atuin records each run's duration, and a command whose
+  last 5 runs (exact command line, else any line of the same program; `exit -1` rows skipped)
+  all took under 1s runs detached. Its output goes to a notification: the tail as a normal one
+  on success (`git status`, `mullvad status` are fast AND exist to print), nothing when it
+  printed nothing, a critical one on a non-zero exit. `mullvad connect` (27ms) is the case this exists for. Anything else — slow
+  history (nvim, ssh, pagers, builds), no history, or atuin not answering in 1.5s — runs in the
+  terminal target in the folder it last ran in, and the window drops into `$SHELL` when it ends
+  (`--hold shell`). **Shift+Enter** does the other one, **Ctrl+Y**
   copies the command. History commands run in `$SHELL -c`, the shell they were typed in: `sh
   -lc` under the qs daemon has no `~/.cargo/bin` or mise shims, so `tde dash` failed there.
 - **Ask tab** (`?`): one question to this host's OpenAI-compatible gateway, answered in a
