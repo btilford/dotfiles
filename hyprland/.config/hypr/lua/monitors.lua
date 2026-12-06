@@ -87,3 +87,30 @@ hl.on("monitor.added", function(mon)
     end, { timeout = 400, type = "oneshot" })
   end, { timeout = 1500, type = "oneshot" })
 end)
+
+-- Lid: internal panel off when the lid closes, back on when it opens.
+--
+-- On AC, logind ignores the lid (power/), so without this the panel stays lit
+-- under a closed lid. It uses DPMS, not `disabled = true`: hl.monitor() at run
+-- time only registers a rule and nothing re-applies it short of `hyprctl reload`,
+-- which resets workspaces and window layout (scripts/ApplyHyprColors.sh). A
+-- disabled panel therefore stayed dark after the lid opened (2026-12-05).
+--
+-- hypridle turns DPMS on for every output on resume, which would relight the panel
+-- under the lid, so its resume commands go through scripts/DpmsOn.sh, which
+-- checks the lid first. Desktops have no "Lid Switch", so these never fire.
+local function set_internal_dpms(action)
+  for _, m in ipairs(hl.get_monitors()) do
+    if m.name and (m.name:match("^eDP") or m.name:match("^LVDS")) then
+      hl.dispatch(hl.dsp.dpms({ action = action, monitor = m.name }))
+    end
+  end
+end
+
+hl.bind("switch:on:Lid Switch", function()
+  set_internal_dpms("off")
+end, { locked = true, desc = "Lid closed: internal panel off" })
+
+hl.bind("switch:off:Lid Switch", function()
+  set_internal_dpms("on")
+end, { locked = true, desc = "Lid opened: internal panel back on" })
