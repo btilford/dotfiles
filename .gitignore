@@ -22,6 +22,10 @@ aerc/.config/aerc/accounts.conf
 # Provision with `gh auth login`.
 gh/.config/gh/hosts.yml
 
+# lazy.nvim's plugin lock is per machine: each host keeps its own real file at
+# ~/.config/nvim/lazy-lock.json. See nvim/README.md.
+nvim/.config/nvim/lazy-lock.json
+
 # Capture output from `mise run screenshots` — the archived copies live in the
 # notes vault, never here.
 /build/
