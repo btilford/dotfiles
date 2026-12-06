@@ -197,6 +197,11 @@ description = "Install greetd + ReGreet (Hyprland greeter) into /etc/greetd (per
 # after editing it or monitors.local.lua. Keeps SDDM unless passed -- --enable.
 run = "./mise-scripts/setup-greeter.sh"
 
+[tasks."setup:power"]
+description = "Keep laptops awake on AC, sleep on battery: logind drop-in (Linux) or pmset -c (macOS); sudo"
+# power/ is not a stow package (stow only targets $HOME), so it is copied into /etc.
+run = "./mise-scripts/setup-power.sh"
+
 [tasks."setup:hyprland"]
 description = "Link + start hypr-log-cap.timer, which caps Hyprland's tmpfs log (per machine, idempotent)"
 # hyprland.log lives in $XDG_RUNTIME_DIR (RAM) and is never rotated; a DRM error
