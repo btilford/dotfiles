@@ -45,7 +45,8 @@ is specific to macOS. When a new macOS-only step turns up, add it here.
       `dotfiles-secrets --check` should report `machine identity (no keyring)`.
 - [ ] Login-time secrets cache: stow this package, then
       `launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.dotfiles.secrets.plist`.
-- [ ] clipborg daemon at login: `cargo install` clipborg, stow this package, then
+- [ ] clipborg daemon at login: install the app bundles with clipborg's
+      `packaging/macos/bundle.sh --install`, stow this package, then
       `launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.dotfiles.clipborg.plist`.
       Super+Y (`alt-y` in `.aerospace.toml`) opens the popup.
 
