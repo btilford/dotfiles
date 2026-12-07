@@ -85,6 +85,12 @@ at=@
 expect "email flagged" fail "mail bob${at}corp-mail${d}org"
 expect "email with gate-allow marker" pass "mail bob${at}corp-mail${d}org // gate-allow"
 
+# 3c. GitHub bot sign-offs: exactly these two addresses are exempt
+expect "github support address" pass "Signed-off-by: dependabot[bot] <support${at}github${d}com>"
+expect "github noreply address" pass "Co-authored-by: x[bot] <noreply${at}github${d}com>"
+expect "other github address still flagged" fail "mail admin${at}github${d}com"
+expect "lookalike github domain flagged" fail "mail support${at}github${d}com.evil${d}org"
+
 # 4. phone numbers vs SVG path data (the record path decides, so write real files)
 mkdir -p art
 path=$(printf '%s ' 6 80 18 9 10 4 26 5 15 0 47 5 10 4 47 3)
