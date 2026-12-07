@@ -1,0 +1,75 @@
+#!/usr/bin/env sh
+# Gate for git-spice commands that publish text. Called by git-spice-redact
+# BEFORE it runs git-spice, with git-spice's own arguments:
+#
+#   git-spice-text-gate branch submit --title T --body B --fill ...
+#
+# git-spice talks to the forge API itself, so the gh/glab wrappers never see it.
+# For submit-class commands this checks, in a public repo only:
+#   - the --title and --body values, and
+#   - the commit messages git-spice may use to fill the title/body: every commit
+#     on a local branch that trunk does not contain. That is a superset of what
+#     one submit uses, which errs towards blocking, and costs one `git log`.
+# Exit 0 allowed. Exit 1 refused, naming the field and category, never the text.
+# PRIVATE_GATE=0 skips. A missing checker warns and allows.
+set -u
+[ "${PRIVATE_GATE:-1}" = "0" ] && exit 0
+
+# Is this a submit? Words come first: `branch submit`, `bs`, `stack submit`,
+# `ss`, `upstack submit`, `us s`, `downstack submit`, `ds s`.
+case "${1:-}:${2:-}" in
+  branch:submit | branch:s | stack:submit | stack:s | upstack:submit | upstack:s | \
+    downstack:submit | downstack:s | b:submit | b:s | s:submit | s:s | us:submit | us:s | ds:submit | ds:s) ;;
+  bs:* | ss:* | uss:* | dss:*) ;;
+  *) exit 0 ;;
+esac
+
+scope=$(command -v privacy-scope) || exit 0
+"$scope" > /dev/null || exit 0
+check=$(command -v private-text-check) || {
+  echo "git-spice-text-gate: private-text-check not on PATH — text NOT checked" >&2
+  exit 0
+}
+
+fail=0
+run_check() { # label, text
+  out=$(printf '%s\n' "$2" | "$check" - 2>&1)
+  case $? in
+    1)
+      echo "git-spice-text-gate: refused — private content in $1:" >&2
+      printf '%s\n' "$out" | sed 's/^/    /' >&2
+      fail=1
+      ;;
+  esac
+}
+
+shift
+prev=
+for a in "$@"; do
+  case "$prev" in
+    --title) run_check "--title" "$a" ;;
+    --body) run_check "--body" "$a" ;;
+  esac
+  case "$a" in
+    --title=*) run_check "--title" "${a#--title=}" ;;
+    --body=*) run_check "--body" "${a#--body=}" ;;
+  esac
+  prev=$a
+done
+
+trunk=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2> /dev/null)
+if [ -z "$trunk" ]; then
+  for t in origin/main origin/master main master; do
+    git rev-parse --verify --quiet "$t" > /dev/null && trunk=$t && break
+  done
+fi
+if [ -n "$trunk" ]; then
+  msgs=$(git log --branches --not "$trunk" --format='%B' 2> /dev/null)
+  [ -z "$msgs" ] || run_check "commit messages that submit may use" "$msgs"
+fi
+
+if [ "$fail" -ne 0 ]; then
+  echo "  This repo is public. Fix the text or amend the commit. Skip once: PRIVATE_GATE=0 …" >&2
+  exit 1
+fi
+exit 0

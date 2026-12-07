@@ -1,0 +1,65 @@
+#!/usr/bin/env sh
+# Check outbound text (a commit message, a PR/MR title or body, a comment) for
+# private content. Reads FILE, or stdin when FILE is `-` or absent.
+#
+#   private-text-check [FILE|-]
+#
+# Exit 0 clean. Exit 1 a hit. Exit 3 the gate itself is unavailable.
+#
+# This is a thin wrapper over mise-scripts/no-local-values.sh --message, so there
+# is ONE rule set: local.env values, the generic shapes, and scrub.patterns. It
+# adds the rules that only make sense for prose that is about to be published:
+# agent session references and self-hosted GitLab URLs.
+#
+# It NEVER prints the matched text or a pattern. The gate script prints the
+# offending line when it runs on a message; this wrapper keeps only the header
+# lines (the category, the scrub.patterns line number, the local.env variable
+# name) and drops the indented lines that quote content.
+#
+# Locating the gate script: $DOTFILES_REPO/mise-scripts/no-local-values.sh,
+# default ~/dotfiles. Nothing here is an absolute path.
+set -u
+
+src=${1:--}
+tmp=$(mktemp) || exit 3
+out=$(mktemp) || exit 3
+trap 'rm -f "$tmp" "$out"' EXIT INT TERM
+
+if [ "$src" = "-" ]; then cat > "$tmp"; else cat "$src" > "$tmp" || exit 3; fi
+
+gate="${DOTFILES_REPO:-$HOME/dotfiles}/mise-scripts/no-local-values.sh"
+if [ ! -x "$gate" ]; then
+  echo "private-text-check: gate script not found ($gate) — text NOT checked" >&2
+  exit 3
+fi
+
+status=0
+
+# The gate drops lines that start with "#" (git's comment lines). Markdown
+# headings in a PR body start with "#" too, so a leading space keeps them in.
+sed 's/^/ /' "$tmp" > "$out"
+# gate-script output goes to stderr; keep headers only.
+"$gate" --message "$out" 2>&1 > /dev/null |
+  grep -E '^  (✗|·)|matches ' |
+  grep -v '^      ' |
+  grep -v 'value check skipped' |
+  sed 's/^  ✗ /private-text-check: /; s/:$//' > "$tmp.hdr"
+if [ -s "$tmp.hdr" ]; then
+  # A "matches <path>:<N>" line names the scrub file by path; keep that, it is not private.
+  cat "$tmp.hdr" >&2
+  status=1
+fi
+rm -f "$tmp.hdr"
+
+# Rules for published prose only.
+if grep -Eqi 'Claude-Session:|claude\.ai/(code/)?(session|chat)|app\.claude\.ai|/\.claude/' "$tmp"; then
+  echo "private-text-check: agent session reference" >&2
+  status=1
+fi
+if grep -Eqi 'https?://[^ /]*gitlab\.[a-z0-9.-]+' "$tmp" &&
+  grep -Eoi 'https?://[^ /]*gitlab\.[a-z0-9.-]+' "$tmp" | grep -Eqvi '^https?://(www\.)?gitlab\.com$'; then
+  echo "private-text-check: self-hosted GitLab URL" >&2
+  status=1
+fi
+
+exit "$status"

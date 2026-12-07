@@ -1,0 +1,15 @@
+# Private-text gate on every commit message, in every repo on the machine.
+#
+# A config-based hook (git 2.54+), the same mechanism as hk.gitconfig, so it
+# replaces nothing: .git/hooks/* and the hk hooks still run. The command checks
+# whether the repo publishes (a github.com remote, or a managed/public/ GitLab
+# group) and stands down otherwise; see git/.local/bin/privacy-scope.
+#
+# The friendly-name must NOT be a hook event name (fatal ambiguity with
+# hook.<event>.enabled), hence private-commit-msg.
+#
+# Per-repo override: git config privacy.gate always|never.
+# One-off: PRIVATE_GATE=0 git commit ...  (--no-verify skips all hooks.)
+[hook "private-commit-msg"]
+	command = ~/.local/bin/git-private-commit-msg
+	event = commit-msg
