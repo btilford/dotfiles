@@ -80,6 +80,31 @@ expect "mac broadcast" pass "hw ff:ff:ff:ff:ff:ff"
 expect "mac exempt does not hide a real one" fail "aa:bb:cc:dd:ee:ff then $m"
 expect "timestamp is not a mac" pass "at 17:16:57"
 
+# 4. phone numbers vs SVG path data (the record path decides, so write real files)
+mkdir -p art
+path=$(printf '%s ' 6 80 18 9 10 4 26 5 15 0 47 5 10 4 47 3)
+printf '%s\n' "$path" > art/i.svg
+ph=212
+printf '%s\n' "aria-label=\"call ${ph}-867-5309\"" > art/j.svg
+git add -A > /dev/null 2>&1
+rm -f fixture.txt
+sh scripts/no-local-values.sh --all > /dev/null 2>&1
+rc=$?
+rm -rf art
+git add -A > /dev/null 2>&1
+if [ "$rc" -ne 0 ]; then pass=$((pass + 1)); else
+  fail=$((fail + 1))
+  echo "FAIL: svg prose line must still be scanned" >&2
+fi
+printf '%s\n' "$path" > i.svg
+git add -A > /dev/null 2>&1
+sh scripts/no-local-values.sh --all > /dev/null 2>&1
+if [ $? -eq 0 ]; then pass=$((pass + 1)); else
+  fail=$((fail + 1))
+  echo "FAIL: svg path data must be exempt" >&2
+fi
+rm -f i.svg
+
 # --message mode and the pin
 printf 'fix %s-3 routing\n' "$x" > msg.txt
 sh scripts/no-local-values.sh --message msg.txt > /dev/null 2>&1
