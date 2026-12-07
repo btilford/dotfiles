@@ -16,6 +16,7 @@ like config that gets stowed.
 | `setup-git-spice.sh` | `mise run setup:git-spice` | git template, forge URL, auth, hook retrofit |
 | `setup-sshd.sh` | `mise run setup:sshd` | key-only inbound SSH (macOS, Linux, WSL) from `sshd/` into `/etc` |
 | `no-local-values.sh` | `mise run lint:private` | block private values, patterns and identifiers |
+| `no-local-values-test.sh` | `mise run test:private-gate` | fixtures for the generic checks; the pin check |
 | `config-secret-refs.py` | `mise run lint:mcp-config`, `audit:mcp-config` | credential-shaped config values must be references, not literals |
 | `shell-files.sh` | — | the **sole** shellcheck file selector |
 | `yaml-files.sh` | — | the **sole** yamllint file selector |
@@ -135,3 +136,14 @@ section**. An agent-launched compositor destroyed the live desktop session on th
 machine on 2026-07-26. The backend is forced via environment
 (`WLR_BACKENDS=headless`), never via a config file, and a failed compositor start
 is never retried in a loop.
+
+## `no-local-values.sh` is the canonical private-content gate
+
+Other public repos vendor this file **byte-identically** as `scripts/no-local-values.sh`
+with `no-local-values.sha256` beside it; CI there runs `--check-pin`, so a copy cannot
+drift silently. Change it here, run `mise run test:private-gate`, refresh the pin
+(`sha256sum mise-scripts/no-local-values.sh | cut -d' ' -f1 > mise-scripts/no-local-values.sha256`),
+then re-copy both files. Per-repo path skips go in `.no-local-values.exclude`, never in the script.
+Local entity names stay in `~/.config/dotfiles/scrub.patterns` (local hooks only, never CI);
+CI relies on the generic shape checks: IPs, home paths, phones, emails, infrastructure
+hostnames, internal DNS suffixes and MAC addresses.

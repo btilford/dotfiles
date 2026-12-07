@@ -2,9 +2,16 @@
 # Fail if tracked content contains a machine-local VALUE, or a generic private
 # pattern. Guards the public mirror against re-introducing what was scrubbed.
 #
-#   mise-scripts/no-local-values.sh              # staged changes (pre-commit)
-#   mise-scripts/no-local-values.sh --all        # whole tree (mise run lint:private, CI)
-#   mise-scripts/no-local-values.sh --message F  # a commit message (commit-msg hook)
+#   no-local-values.sh              # staged changes (pre-commit)
+#   no-local-values.sh --all        # whole tree (mise run lint:private, CI)
+#   no-local-values.sh --message F  # a commit message, PR title or body (commit-msg hook, CI)
+#   no-local-values.sh --check-pin  # this file still matches no-local-values.sha256
+#
+# CANONICAL COPY. This file is vendored BYTE-IDENTICALLY into other repos (as
+# scripts/no-local-values.sh), so it must not name anything repo-specific: paths
+# to skip come from an optional .no-local-values.exclude at the repo root, and the
+# script may live in any one-level subdirectory. Edit it here, re-copy it, and
+# refresh no-local-values.sha256 — --check-pin in each copy then fails on drift.
 #
 # A commit message is published exactly like file content and was previously
 # ungated — nothing stopped an internal hostname or a client name being explained
@@ -40,25 +47,49 @@ patterns_file="${DOTFILES_SCRUB_PATTERNS:-$HOME/.config/dotfiles/scrub.patterns}
 mode="${1:-staged}"
 status=0
 
-cd "$(cd "$(dirname "$0")/.." && pwd)" || exit 1
+self_dir="$(cd "$(dirname "$0")" && pwd)"
+self="$self_dir/$(basename "$0")"
+cd "$self_dir/.." || exit 1
+self_rel="${self#"$PWD"/}"
 
-# Files whose BYTES are not content. One entry, and it needs its own mechanism
-# rather than a pattern tweak, because the file matched by coincidence and in only
-# one of the two places this runs:
+# Drift guard for vendored copies: the pin is the sha256 of this file, recorded
+# beside it. Hash tools differ (GNU/busybox sha256sum, macOS shasum), so try both.
+if [ "$mode" = "--check-pin" ]; then
+  pin_file="$self_dir/no-local-values.sha256"
+  [ -r "$pin_file" ] || {
+    echo "  ✗ $pin_file missing" >&2
+    exit 2
+  }
+  if command -v sha256sum > /dev/null 2>&1; then
+    actual=$(sha256sum "$self" | cut -d' ' -f1)
+  else
+    actual=$(shasum -a 256 "$self" | cut -d' ' -f1)
+  fi
+  expected=$(tr -d '[:space:]' < "$pin_file")
+  if [ "$actual" != "$expected" ]; then
+    echo "  ✗ $self_rel drifted from its pin (no-local-values.sha256)." >&2
+    echo "    It is a vendored copy of the canonical gate — re-copy it, do not edit it here." >&2
+    exit 1
+  fi
+  exit 0
+fi
+
+# Files whose BYTES are not content: a rendered PDF whose compressed streams happen
+# to contain runs that read as a dotted quad or a phone number. GNU grep -I calls
+# such a file binary and skips it, so the gate passes locally, while the alpine
+# image CI uses does not — the gate then failed on every pipeline while every
+# developer machine reported clean. The tracked source beside it IS scanned.
 #
-#   kmonad/.config/kmonad/drawings/au05-keymap.pdf  — a rendered keymap drawing.
-#   Its compressed streams contain byte runs that read as a dotted quad and as a
-#   US phone number. GNU grep -I below calls the file binary and skips it, so the
-#   gate passes locally; the alpine image CI uses does not, so lint:private failed
-#   on every pipeline for the branch carrying it while every developer machine
-#   reported clean. The source of truth for that drawing is the tracked .yaml and
-#   .svg beside it, which ARE scanned.
-#
-# Deliberately a LITERAL PATH LIST, not an extension rule: "skip every .pdf" would
-# silently cover a future PDF that does carry a real address, and this gate's whole
-# value is that nothing opts out quietly. Adding a line here is a review-visible
-# claim that a specific file cannot hold a private value in readable form.
-exclude_paths='kmonad/.config/kmonad/drawings/au05-keymap.pdf'
+# Deliberately a LITERAL PATH LIST in an optional .no-local-values.exclude at the
+# repo root (one path per line, '#' comments), not an extension rule: "skip every
+# .pdf" would silently cover a future PDF that does carry a real address, and this
+# gate's whole value is that nothing opts out quietly. A line there is a
+# review-visible claim that a specific file cannot hold a private value in readable
+# form. It lives in a file, not here, so this script stays identical everywhere.
+exclude_paths=''
+if [ -r .no-local-values.exclude ]; then
+  exclude_paths=$(grep -vE '^[[:space:]]*(#|$)' .no-local-values.exclude)
+fi
 
 # Content under test. Staged mode looks at the diff so unrelated pre-existing
 # debt in other files never blocks a commit.
@@ -74,8 +105,7 @@ if [ "$mode" = "--all" ]; then
   # it is exactly the failure this repo keeps re-learning (a gate that silently
   # checks nothing reports success).
   if [ -n "$exclude_paths" ]; then
-    # shellcheck disable=SC2086  # intentional word splitting: the list is paths
-    content=$(printf '%s\n' "$content" | grep -vF "$(printf '%s:\n' $exclude_paths)")
+    content=$(printf '%s\n' "$content" | grep -vF "$(printf '%s\n' "$exclude_paths" | sed 's/$/:/')")
   fi
 elif [ "$mode" = "--message" ]; then
   msg_file="${2:-}"
@@ -204,11 +234,13 @@ fi
 #
 # EXTRA_EXCLUDE is per-pattern, so a narrow exemption cannot silently weaken the
 # other checks — the shared list below applies to everything and stays small.
+SHARED_EXCL='example|placeholder|<[a-z-]+>|0\.0\.0\.0|127\.0\.0\.1|/(Users|home)/(me|user|username|you|youruser)/|SERIAL|MODEL|VENDOR|Vendor Inc|555[-. ]?01[0-9]{2}'
+
 check_pattern() {
   label="$1"
   pattern="$2"
   extra="${3:-}"
-  hits=$(printf '%s' "$content" | grep -nE "$pattern" | grep -vE 'example|placeholder|<[a-z-]+>|0\.0\.0\.0|127\.0\.0\.1|/(Users|home)/(me|user|username|you|youruser)/|SERIAL|MODEL|VENDOR|Vendor Inc|555[-. ]?01[0-9]{2}')
+  hits=$(printf '%s' "$content" | grep -nE "$pattern" | grep -vE "$SHARED_EXCL")
   [ -n "$extra" ] && hits=$(printf '%s' "$hits" | grep -vE "$extra")
   hits=$(printf '%s' "$hits" | head -5)
   if [ -n "$hits" ]; then
@@ -221,7 +253,7 @@ check_pattern() {
       # <stream-index>:<path>:<line>:<text> — the index comes from the grep -n in
       # check_pattern, the path and line from the grep -nIH that built `content`.
       printf '%s\n' "$hits" | cut -d: -f2,3 | sed 's/^/      /' >&2
-      echo "      (content withheld — run: mise-scripts/no-local-values.sh --all locally)" >&2
+      echo "      (content withheld — run: $self_rel --all locally)" >&2
     else
       # Staged mode runs in the author's own terminal, on lines they just wrote.
       printf '%s\n' "$hits" | sed 's/^/      /' >&2
@@ -368,7 +400,59 @@ check_ip() {
     echo "  ✗ $label:" >&2
     if [ "$mode" = "--all" ]; then
       printf '%s\n' "$hits" | cut -d: -f2,3 | sed 's/^/      /' >&2
-      echo "      (content withheld — run: mise-scripts/no-local-values.sh --all locally)" >&2
+      echo "      (content withheld — run: $self_rel --all locally)" >&2
+    else
+      printf '%s\n' "$hits" | sed 's/^/      /' >&2
+    fi
+    status=1
+  fi
+}
+
+# check_tokens LABEL TOKEN_RE EXEMPT_RE [NORMALISE]
+#
+# For checks where the same shape is sometimes fine, so a line-level exclusion would
+# let a real hit hide next to an exempt one (the same reason check_ip extracts every
+# address). Every token matching TOKEN_RE (case-insensitive, boundaries included) is
+# trimmed to its alphanumeric core and tested against EXEMPT_RE; the line is reported
+# if ANY token is not exempt. NORMALISE=mac folds case and "-" to ":" first, so one
+# exemption list covers both MAC spellings.
+#
+# Only the text is scanned, never the <path>: prefix — a file NAMED like a hostname is
+# not a disclosure of one. A line carrying the token "gate-allow" is opted out, the
+# same per-line marker the IP checks use (ip-gate-allow contains it), visible in review.
+check_tokens() {
+  label="$1"
+  token_re="$2"
+  exempt_re="$3"
+  norm="${4:-}"
+  : > "$ip_tmp"
+
+  printf '%s\n' "$content" | grep -niE "$token_re" | grep -vE "$SHARED_EXCL" | while IFS= read -r record; do
+    if [ "$mode" = "--all" ]; then
+      text=$(printf '%s' "$record" | sed -E 's/^[0-9]+:[^: ]*:[0-9]+://')
+    else
+      text=$(printf '%s' "$record" | sed -E 's/^[0-9]+://')
+    fi
+    case "$text" in *gate-allow*) continue ;; esac
+
+    bad=0
+    for tok in $(printf '%s' "$text" | grep -oiE "$token_re"); do
+      tok=$(printf '%s' "$tok" | sed -E 's/^[^0-9A-Za-z]+//; s/[^0-9A-Za-z]+$//')
+      [ "$norm" = "mac" ] && tok=$(printf '%s' "$tok" | tr 'A-Z-' 'a-z:')
+      printf '%s' "$tok" | grep -qiE "^($exempt_re)$" && continue
+      bad=1
+    done
+    [ "$bad" -eq 1 ] && printf '%s\n' "$record"
+  done > "$ip_tmp"
+
+  hits=$(head -5 "$ip_tmp")
+  : > "$ip_tmp"
+
+  if [ -n "$hits" ]; then
+    echo "  ✗ $label:" >&2
+    if [ "$mode" = "--all" ]; then
+      printf '%s\n' "$hits" | cut -d: -f2,3 | sed 's/^/      /' >&2
+      echo "      (content withheld — run: $self_rel --all locally)" >&2
     else
       printf '%s\n' "$hits" | sed 's/^/      /' >&2
     fi
@@ -385,6 +469,25 @@ check_ip "IPv4 address" "$IPV4_RE" '[0-9]{1,3}(\.[0-9]{1,3}){3}'
 # so prose naming a range base failed the gate.
 check_ip "IPv4 network prefix" "$IPV4_PREFIX_RE" '[0-9]{1,3}\.[0-9]{1,3}\.'
 check_ip "IPv6 address" "$IPV6_RE" "$IPV6_TOKEN"
+
+# Infrastructure hostnames by naming convention: a well-known role word plus a
+# number (a hypervisor, NAS or firewall name with a numeric suffix). Case-insensitive; the digit run is the shape that
+# separates a machine name from the product name ("Proxmox VE", "UDM Pro").
+check_tokens "infrastructure hostname" \
+  '(^|[^A-Za-z0-9])(pmx|pve|proxmox|truenas|nas|esxi|unraid|opnsense|pfsense|udm)-?[0-9]{1,3}([^A-Za-z0-9]|$)' \
+  '^$'
+
+# Internal DNS suffixes on a hostname-shaped left side. The right edge must not
+# continue into a name (foo.internal.rs is a file), and a few left-hand words are
+# language/prose ("self.internal", "docs.internal") rather than hosts.
+check_tokens "internal DNS name" \
+  '(^|[^A-Za-z0-9_-])[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*\.(lan|internal|home\.arpa|localdomain|intranet|corp)(\.?([^A-Za-z0-9_.-]|$))' \
+  '(self|this|cls|super|docs?|api|config|cfg|ctx|state|opts|options|args|data|obj|inner|node|spec|meta)\.(lan|internal|corp|intranet)|(host|gateway|kubernetes)\.(docker|containers)\.internal|(localhost|mac)\.localdomain'
+
+# MAC addresses, colon or dash separated. Documentation/broadcast values exempt.
+check_tokens "MAC address" \
+  '(^|[^0-9A-Fa-f:-])([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}([^0-9A-Fa-f:-]|$)' \
+  '00:00:00:00:00:00|aa:bb:cc:dd:ee:ff|01:23:45:67:89:ab|ff:ff:ff:ff:ff:ff|11:22:33:44:55:66|12:34:56:78:9a:bc' mac
 
 check_pattern "absolute home path" '/home/[a-z][a-z0-9_-]+/|/Users/[a-z][a-z0-9_-]+/'
 check_pattern "hardware serial in a monitor descriptor" 'desc:[^"]*[A-Z0-9]{6,}'
@@ -444,7 +547,7 @@ if [ -r "$patterns_file" ]; then
     echo "  ✗ matches $patterns_file:$pat_line" >&2
     if [ "$mode" = "--all" ]; then
       printf '%s\n' "$hits" | cut -d: -f2,3 | sed 's/^/      /' >&2
-      echo "      (content withheld — run: mise-scripts/no-local-values.sh --all locally)" >&2
+      echo "      (content withheld — run: $self_rel --all locally)" >&2
     else
       printf '%s\n' "$hits" | sed 's/^/      /' >&2
     fi

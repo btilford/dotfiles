@@ -336,7 +336,14 @@ description = "block machine-local hostnames/IPs/serials from entering the repo"
 # Two halves: values read from the untracked ~/.config/dotfiles/local.env (so no
 # private string is ever committed as a denylist), plus generic patterns that are
 # private by shape. CI has no local.env, which is why the pattern half exists.
-run = "./mise-scripts/no-local-values.sh --all"
+run = [
+  "./mise-scripts/no-local-values.sh --check-pin",
+  "./mise-scripts/no-local-values.sh --all",
+]
+
+[tasks."test:private-gate"]
+description = "Tests for the generic checks in no-local-values.sh (hostnames, internal DNS, MACs)"
+run = "mise-scripts/no-local-values-test.sh"
 
 [tasks."lint:secrets"]
 description = "betterleaks — scan TRACKED content for secrets (not untracked local configs)"
