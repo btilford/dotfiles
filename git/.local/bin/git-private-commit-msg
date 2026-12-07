@@ -6,6 +6,11 @@
 #   PRIVATE_GATE=0 git commit ...    skip once
 #   git config privacy.gate never    skip for this repo   (always: force on)
 #
+# Stands down in a repo whose hk.pkl already runs no-local-values.sh on the
+# message: git's config hooks and hk both fire, and the message would be checked
+# twice. The hk.pkl is grepped, not just tested for, so a repo that adopts hk
+# WITHOUT that step keeps this gate (same rule as hooks/pre-commit).
+#
 # Fails OPEN, with a warning, when the checker or its gate script is missing:
 # a machine without the dotfiles checkout must still be able to commit.
 set -u
@@ -13,19 +18,18 @@ set -u
 msg=${1:-}
 [ -n "$msg" ] && [ -r "$msg" ] || exit 0
 
-scope=$(command -v privacy-scope) || exit 0
-"$scope" > /dev/null || exit 0
+# shellcheck source=privacy-lib
+. "$(dirname "$0")/privacy-lib" 2> /dev/null || exit 0
+privacy_is_public || exit 0
 
-check=$(command -v private-text-check) || {
-  echo "git-private-commit-msg: private-text-check not on PATH — message NOT checked" >&2
-  exit 0
-}
-"$check" "$msg"
-rc=$?
-case "$rc" in
-  0) exit 0 ;;
-  3) exit 0 ;; # gate unavailable; the checker already warned
-  *)
+root=$(git rev-parse --show-toplevel 2> /dev/null) || root=.
+for f in hk.pkl .config/hk.pkl; do
+  if [ -f "$root/$f" ] && grep -q 'no-local-values' "$root/$f"; then exit 0; fi
+done
+
+privacy_check git-private-commit-msg < "$msg"
+case $? in
+  1)
     cat >&2 << 'TXT'
 
   This repo publishes its commit messages. Remove the private content above.
@@ -33,4 +37,5 @@ case "$rc" in
 TXT
     exit 1
     ;;
+  *) exit 0 ;;
 esac

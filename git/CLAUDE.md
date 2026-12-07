@@ -219,51 +219,85 @@ content. These scripts keep private content out of them. All of them are in
 
 | Script | Job |
 | --- | --- |
-| `private-text-check [FILE\|-]` | The one checker. A thin wrapper over `mise-scripts/no-local-values.sh --message`, so the rule set is the same one: `local.env` values, generic shapes, `scrub.patterns`. It adds agent session references and self-hosted GitLab URLs. Exit 0 clean, 1 a hit, 3 the gate is unavailable. |
+| `private-text-check [FILE\|-]` | The one checker. A thin wrapper over `mise-scripts/no-local-values.sh --message`, so the rule set is the same one: `local.env` values, generic shapes, `scrub.patterns`. It adds one rule: agent session references (`Claude-Session:` trailer, `claude.ai/code/session` URLs). Exit 0 clean, 1 a hit, 3 the gate is unavailable. |
 | `privacy-scope` | Prints `public` (exit 0) or `private` (exit 1) for the repo in the current directory. |
+| `privacy-lib` | Sourced helper: the scope test and the fail-open handling that the two scripts below share. |
 | `git-private-commit-msg` | The commit-msg hook command. Runs the checker when the repo is public. |
-| `git-spice-text-gate` | Called by `~/.claude/hooks/git-spice-redact` before a submit-class command. Checks `--title`, `--body` and the commit messages that `--fill` can use. |
+| `git-spice-text-gate` | Called by `~/.claude/hooks/git-spice-redact` before a submit-class command. Checks `--title`, `--body` and the commit messages of the branches being submitted. |
 
-**The checker never prints matched text.** The gate script prints the offending
-line when it runs on a message. The wrapper keeps only the header lines: the
-category, the `scrub.patterns` line number or the `local.env` variable name. A
-leak must not be copied into a terminal log or a transcript.
+**The verdict is the gate's exit status.** The checker never decides from the
+gate's text. The gate prints the offending line when it runs on a message, so the
+checker shows only the header lines (the category, the `scrub.patterns` line
+number, the `local.env` variable name). A leak must not be copied into a terminal
+log or a transcript.
+
+**The self-hosted GitLab host has no rule of its own.** Its name is in
+`local.env` (`DOTFILES_GITLAB_HOST`), so half 1 of the gate already blocks it. A
+generic "any gitlab host" rule also blocked `docs.gitlab.com`.
+
+**`^` in `scrub.patterns` does not match message text.** The gate matches each
+pattern against a record, `(message):N:text`, not against the bare line. This is
+the same rule that makes a pattern match file names in `--all` mode. Write
+`scrub.patterns` entries without a leading `^` if they must catch a message.
 
 **Scope rule.** A repo is public when `git config privacy.gate` is `always`, or
 when it is not `never` and a remote URL names `github.com` or has a path under
 `managed/public/`. A repo with no such remote is private and is skipped: the
 homelab and the notes vault legitimately name real hosts. Set
-`git config privacy.gate always|never` in a repo to override. Set
-`PRIVACY_PUBLIC_PATHS` (an ERE) to change the GitLab group pattern.
+`git config privacy.gate always|never` in a repo to override.
 
 **Skips.** `PRIVATE_GATE=0 git commit ...` skips once. `--no-verify` skips every
 hook. The checker is not a server-side gate: CI is.
 
-**Fail-open.** If `private-text-check` or `$DOTFILES_REPO/mise-scripts/no-local-values.sh`
-(default `~/dotfiles`) is missing, the hook prints a warning and allows the
-commit. A machine without the dotfiles checkout must still be able to commit.
+**The hook never breaks a commit.**
 
-**A leading space keeps `#` lines.** The gate drops lines that start with `#`
-(git's comment lines). A Markdown heading in a PR body starts with `#`, so the
-checker prefixes each line with one space. A `scrub.patterns` entry anchored with
-`^` does not match through that space.
+- `privacy.gitconfig` registers a fail-open shim, not a bare path. A missing
+  script (dotfiles pulled before `stow git`) makes the shim exit 0. A bare path
+  made every `git commit` in every repo fail, and `PRIVATE_GATE=0` could not
+  bypass it. The value is double-quoted because an unquoted `;` starts a git
+  config comment.
+- If `private-text-check` or `$DOTFILES_REPO/mise-scripts/no-local-values.sh`
+  (default `~/dotfiles`) is missing, the hook prints a warning and allows the
+  commit. `git-spice-text-gate` does the same.
+
+**No double check in this repo.** `hk.pkl` already runs `no-local-values.sh
+--message` on `commit-msg`, and the config hooks and hk both fire. The hook
+stands down in a repo whose `hk.pkl` names `no-local-values`. It greps the file
+instead of only testing that it exists, so a repo that adopts hk without that
+step keeps this gate. Same rule as `hooks/pre-commit`.
 
 **`git-spice-redact` is not tracked here.** It lives in `~/.claude/hooks/`. On
-each machine, add this near the top, after `set -o pipefail`:
+each machine, add this one line after `set -o pipefail`:
 
 ```bash
-if command -v git-spice-text-gate > /dev/null 2>&1; then
-  git-spice-text-gate "$@" || exit 1
-fi
+command -v git-spice-text-gate > /dev/null 2>&1 && { git-spice-text-gate "$@" || exit 1; }
 ```
 
-The gate checks all local commits that trunk does not contain. That is more than
-one submit uses, so it errs towards blocking.
+`mise run test:no-leak` runs this exact line against a fake `git-spice`.
+
+**Which commits are checked.** `branch submit` checks that branch's own commits.
+`upstack`, `downstack` and `stack` check the branches they cover. The set comes
+from `git-spice log short --json` and needs `python3`. Without it the gate checks
+every local branch that trunk lacks, which errs towards blocking.
+
+**Why the rules are not in the gate script.** A quiet `--text` mode in
+`no-local-values.sh` would let CI use the session rule and drop the output
+filtering. It would also change a file that the ci-gates session owns (!215).
+forgekit is expected to replace this checker, so this is a stopgap. If it stays,
+add `--text` to the gate on top of !215.
+
+**Superseded.** The prototype `~/.local/bin/merge-msg-check` is replaced by
+`private-text-check` once this lands. Delete it then.
 
 **Not covered yet.** `gh` and `glab` (PR/MR titles, bodies, comments, merge
-messages) are not gated by this package. Wrappers for them are planned in a
-separate repo. Forge-side squash text and comments need a gate there. CI gates the
-commit messages and the PR title in some repos, not yet the PR body.
+messages) are not gated by this package. forgekit is planned to do that. Forge-side
+squash text and comments need a gate there.
+
+**Per-repo CI changes still needed.** Add PR **body** gating to the
+`private-content` job in each of these repos, where the job already reads the
+pull request event (read it from an environment variable, never echo it):
+`tde`, `clipborg`, `aur-policy`, `vault-db` and `forgekit`. These edits belong to
+the ci-gates session.
 
 Tests: `mise run test:no-leak`.
 

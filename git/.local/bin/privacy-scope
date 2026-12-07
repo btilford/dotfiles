@@ -10,11 +10,8 @@
 #   3. A remote URL has a path under a public GitLab group (managed/public/).
 # A directory with no git repo, or a repo with no such remote, is private.
 #
-# PRIVACY_PUBLIC_PATHS (an ERE) replaces the default GitLab group pattern.
-# Used by git-private-commit-msg, forge-text-gate and git-spice-text-gate.
+# Used by privacy-lib (git-private-commit-msg and git-spice-text-gate).
 set -u
-
-public_paths=${PRIVACY_PUBLIC_PATHS:-(^|[:/@])managed/public/}
 
 git rev-parse --git-dir > /dev/null 2>&1 || {
   echo private
@@ -32,8 +29,8 @@ case "$(git config --get privacy.gate 2> /dev/null)" in
     ;;
 esac
 
-urls=$(git remote -v 2> /dev/null | awk '{print $2}' | sort -u)
-if printf '%s\n' "$urls" | grep -Eq "github\\.com[:/]|$public_paths"; then
+if git remote -v 2> /dev/null | awk '{print $2}' | sort -u |
+  grep -Eq 'github\.com[:/]|(^|[:/@])managed/public/'; then
   echo public
   exit 0
 fi
