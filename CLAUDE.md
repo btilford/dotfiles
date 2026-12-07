@@ -1256,8 +1256,30 @@ samples — they need linting like anything else.
 **`lint:private` blocks re-introduction.** `mise-scripts/no-local-values.sh` fails if
 content contains a *value* from `~/.config/dotfiles/local.env` (reading them at run
 time, so no private string is ever committed as a denylist — only the variable
-name is printed) or a generic private pattern (RFC1918, `/home/<user>`, `desc:`
-serials, US phone numbers). Runs in the hk pre-commit and commit-msg hooks, `mise run lint`, GitLab CI, and GitHub
+name is printed) or a generic private pattern: any IP address not on an allowlist (v4,
+v6, private prefixes), `/home/<user>`-style home paths in any case and on Windows/WSL,
+`desc:` serials, US phone numbers, email addresses, infrastructure hostnames
+(a product word plus a number), internal DNS suffixes (`.lan`, `.internal`, `.corp`, …),
+mDNS names in a URL, and MAC addresses. Exemptions are **per value** (a documentation
+address, an RFC-reserved domain, a placeholder home), never per line or path, so an
+exempt value cannot hide a real one beside it. The one per-line escape is the visible
+marker `gate-allow` on that line: it opts the line out of the *shape* checks only,
+never out of `local.env` values, `scrub.patterns`, or the committed digests.
+`--all` withholds the offending line from the log (a CI log is published);
+`--range BASE [HEAD]` gates every commit message plus `$GATE_TITLE`/`$GATE_BODY` and
+prints only SHAs.
+
+**The gate is vendored, not shared by reference.** `mise-scripts/no-local-values.sh` is
+the canonical copy; `tde`, `clipborg`, `aur-policy` and `vault-db` carry it
+byte-identically as `scripts/no-local-values.sh` with a `no-local-values.sha256` pin.
+Never edit a vendored copy: change it here, run `mise run sync:private-gate`
+(`-- --check` lists stale copies), commit the result in each repo. `--check-pin` fails a
+hand-edit but cannot see a copy that is merely *stale*, which is what the sync script
+is for. A committed `.no-local-values.digests` (sha256 of a lower-cased token, see the
+script header) lets a public repo block a private hostname without naming it, and an
+optional `.no-local-values.exclude` lists exact paths whose bytes are not text. The
+generic half runs in CI; keep the `mise run test:private-gate` suite in `lint` so
+GitHub, the stricter gate, runs it too. Runs in the hk pre-commit and commit-msg hooks, `mise run lint`, GitLab CI, and GitHub
 Actions. CI has no `local.env`, which is why the pattern half exists; and CI is the
 real enforcement since `--no-verify` skips the hook.
 

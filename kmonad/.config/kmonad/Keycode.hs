@@ -4,7 +4,7 @@ Module      : KMonad.Keyboard.Keycode
 Description : Description of all possible keycodes.
 Copyright   : (c) David Janssen, 2019
 License     : MIT
-Maintainer  : janssen.dhj@gmail.com
+Maintainer  : janssen.dhj@gmail.com (upstream attribution, gate-allow)
 Stability   : experimental
 Portability : portable
 
