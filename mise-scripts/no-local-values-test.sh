@@ -80,6 +80,11 @@ expect "mac broadcast" pass "hw ff:ff:ff:ff:ff:ff"
 expect "mac exempt does not hide a real one" fail "aa:bb:cc:dd:ee:ff then $m"
 expect "timestamp is not a mac" pass "at 17:16:57"
 
+# 3b. per-line opt-out marker works for pattern checks too (email)
+at=@
+expect "email flagged" fail "mail bob${at}corp-mail${d}org"
+expect "email with gate-allow marker" pass "mail bob${at}corp-mail${d}org // gate-allow"
+
 # 4. phone numbers vs SVG path data (the record path decides, so write real files)
 mkdir -p art
 path=$(printf '%s ' 6 80 18 9 10 4 26 5 15 0 47 5 10 4 47 3)
