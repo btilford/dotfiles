@@ -32,15 +32,12 @@ case "$HYPR_LAUNCHER" in
     # (clip mode is gone: the clipboard is the standalone quickshell
     # ClipboardDialog now, bound directly to SUPER+V with its own clipborg TUI
     # fallback — it no longer routes through this script.)
-    # Per-host rofi DPI: cachyos-fwd drives 4K @ scale 1.5, where rofi auto-DPI
-    # (~122) stacks on the compositor scale and renders oversized. Other hosts get
-    # no override. Imported by config.rasi via @import "~/.config/rofi/host-dpi.rasi".
-    host=$(cat /etc/hostname 2> /dev/null)
-    if [ "$host" = "cachyos-fwd" ]; then
-      printf 'configuration { dpi: 96; }\n' > "$HOME/.config/rofi/host-dpi.rasi"
-    else
-      : > "$HOME/.config/rofi/host-dpi.rasi"
-    fi
+    # Per-machine rofi DPI lives in ~/.config/rofi/host-dpi.rasi (untracked,
+    # imported by config.rasi). On a 4K display at scale 1.5, rofi's auto-DPI
+    # (~122) stacks on the compositor scale and renders oversized; such a machine
+    # sets `configuration { dpi: 96; }` there. Create it empty if missing so the
+    # @import never fails; never overwrite a machine's own value.
+    [ -e "$HOME/.config/rofi/host-dpi.rasi" ] || : > "$HOME/.config/rofi/host-dpi.rasi"
     pkill rofi || rofi -show drun -replace -i
     ;;
   quickshell | qs)

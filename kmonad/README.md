@@ -100,7 +100,7 @@ is. Each new machine runs its own `enable`.
 
 | Machine | Board | Device path |
 |---|---|---|
-| cachyos-fwd | Das Keyboard 5Q (`DK5QS`, full-size ANSI) | `/dev/input/by-id/usb-Metadot_-_Das_Keyboard_DK5QS-event-kbd` |
+| Desktop | Das Keyboard 5Q (`DK5QS`, full-size ANSI) | `/dev/input/by-id/usb-Metadot_-_Das_Keyboard_DK5QS-event-kbd` |
 
 The Ulanzi AU05 Vibe Key has its own layout and unit (`au05.kbd`,
 `kmonad-au05.service`); see [`docs/vibe-key.md`](../docs/vibe-key.md).

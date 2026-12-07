@@ -33,8 +33,8 @@ it would also retire the rofi wallust template and cut the GPL-3.0 surface.
 
 ## Runtime files — generated, never committed
 
-- `host-dpi.rasi` — per-host DPI override, written by `hypr/scripts/Launcher.sh`
-  on **every** rofi launch, and `@import`ed by `config.rasi`.
+- `host-dpi.rasi` — per-machine DPI override, `@import`ed by `config.rasi`.
+  `hypr/scripts/Launcher.sh` creates it empty if missing and never overwrites it.
 - `wallust/colors-rofi.rasi` — written by [`wallust`](../wallust) on every
   wallpaper switch.
 - `.current_wallpaper` — symlink managed by the wallpaper scripts.

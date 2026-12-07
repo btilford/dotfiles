@@ -35,9 +35,9 @@ run interactively without flags, confirmed before any change.
 
 ### Why explicit ids instead of `provider/*` wildcards
 
-A wildcard like `cachyos-fwd/*` → `openai/*` routes any suffix, but it makes
+A wildcard like `lemonade/*` → `openai/*` routes any suffix, but it makes
 `GET /v1/models` return the **entire OpenAI model registry** stamped under each
-prefix — ~621 junk entries (`venice/dall-e-3`, `cachyos-fwd/gpt-4o`, …). Anything
+prefix — ~621 junk entries (`venice/dall-e-3`, `lemonade/gpt-4o`, …). Anything
 that lists models from the gateway (Hermes, dynamic clients) then sees garbage.
 
 Registering the real ids gives a clean, accurate list everywhere (~148 models).
@@ -70,8 +70,9 @@ Lemonade. No more hand-editing model lists.
 
 | Prefix | Provider | LiteLLM model | api_base |
 |--------|----------|---------------|----------|
-| `cachyos-fwd/` | Lemonade (cachyos-fwd) | `openai/<id>` | `$LEMONADE_URL/v1` |
-| `x870eglacial/` | Ollama (x870eglacial) | `ollama/<id>` | `$OLLAMA_URL` |
+| `lemonade/` | Lemonade | `openai/<id>` | `$LEMONADE_URL/v1` |
+| `llamaswap/` | llama-swap | `openai/<id>` | `$LLAMASWAP_URL/v1` |
+| `ollama/` | Ollama | `ollama/<id>` | `$OLLAMA_URL` |
 | `zen/` | OpenCode Zen | `openai/<id>` | `https://opencode.ai/zen/v1` |
 | `venice/` | Venice.ai | `openai/<id>` | `https://api.venice.ai/api/v1` |
 

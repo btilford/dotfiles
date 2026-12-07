@@ -28,8 +28,9 @@ files["hyprland/.config/hypr/lua/**/*.lua"] = {
   -- MON is this config's own global: monitors.lua publishes an alias table so
   -- workspaces.lua and keyboard.lua can name monitors without hardcoding the
   -- serials that live in the untracked monitors.local.lua. Writable — monitors.lua
-  -- sets it.
-  globals = { "MON" },
+  -- sets it. HOST_LOCAL is set by the optional, untracked host.local.lua that
+  -- autostart.lua loads.
+  globals = { "MON", "HOST_LOCAL" },
 }
 
 -- The greetd greeter's Hyprland config: same compositor, same `hl` and MON.

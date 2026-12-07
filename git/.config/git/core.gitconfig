@@ -9,7 +9,7 @@
 [user]
     # Never invent an identity from user@hostname. dirs.gitconfig has no catch-all
     # includeIf, so a repo in an unlisted directory has no user.email — without
-    # this, git quietly authors as btilford@cachyos-fwd.(none) and the wrong
+    # this, git quietly authors as btilford@<hostname>.(none) and the wrong
     # address is in the history before anyone notices. With it, the commit fails
     # and names the missing setting.
     #

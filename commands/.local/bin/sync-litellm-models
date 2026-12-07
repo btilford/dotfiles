@@ -166,7 +166,7 @@ ROLE_ALIASES = {
     # future small-but-huge-context model could take one and not the other.
     #
     # This is the alias that lets Lemonade finally leave the path. Hermes was
-    # pinned to `cachyos-fwd/Qwen3.6-35B-A3B-MTP-GGUF`, which 400'd the moment
+    # pinned to a host-named id (`<host>/Qwen3.6-35B-A3B-MTP-GGUF`), which 400'd the moment
     # sync re-registered local models with <host>.<backend>/ prefixes — the
     # exact breakage this whole role layer exists to prevent, recurring because
     # no role covered the agent tier.
