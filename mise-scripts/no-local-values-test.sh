@@ -50,7 +50,7 @@ x="${x}x"
 expect "hostname role+number" fail "ssh ${x}-12 now"
 n=NA
 n="${n}S"
-expect "hostname uppercase" fail "host ${n}2 is up"
+expect "hostname uppercase" fail "host ${n}12 is up"
 expect "hostname dashed prefix" fail "mount home-${n}-3/share"
 expect "hostname product name, no digits" pass "Proxmox VE and UDM Pro are products"
 expect "hostname inside a word" pass "the dynasty1 file"
@@ -90,6 +90,31 @@ expect "github support address" pass "Signed-off-by: dependabot[bot] <support${a
 expect "github noreply address" pass "Co-authored-by: x[bot] <noreply${at}github${d}com>"
 expect "other github address still flagged" fail "mail admin${at}github${d}com"
 expect "lookalike github domain flagged" fail "mail support${at}github${d}com.evil${d}org"
+
+# 3d. review fixes: an exempt value must not hide a real one, whole-line exemptions
+# must not blanket-skip the token checks, and prose/method shapes stay quiet
+expect "mac exempt then real, single space" fail "aa:bb:cc:dd:ee:ff $m"
+expect "dns exempt then real, single space" fail "self${d}internal box${d}lan"
+expect "hostname two values one comma apart" fail "ok ${x}-1,${x}-2"
+expect "dns method call foo.internal()" pass "let v = foo${d}internal();"
+expect "dns method call corp()" pass "x = cfg_item${d}corp()"
+expect "dns example host exempt" pass "host db${d}example${d}internal"
+expect "hostname version string ESXi8" pass "needs ESXi8 or newer"
+expect "hostname version string pve9" pass "tested on pve9"
+expect "hostname placeholder word does not exempt" fail "the example ${x}-12 is real"
+expect "hostname in html tag not exempt" fail "<b>${x}-12</b>"
+expect "bot address then real address" fail "<support${at}github${d}com>, bob${at}corp-mail${d}org"
+expect "real address then bot address" fail "bob${at}corp-mail${d}org <support${at}github${d}com>"
+expect "two bot addresses one comma apart" pass "<support${at}github${d}com>,<noreply${at}github${d}com>"
+mkdir -p examples
+printf '%s\n' "host = ${x}-12" > examples/cfg.toml
+git add -A > /dev/null 2>&1
+sh scripts/no-local-values.sh --all > /dev/null 2>&1 && {
+  fail=$((fail + 1))
+  echo "FAIL: hostname under examples/ must still be flagged"
+} || pass=$((pass + 1))
+rm -rf examples
+printf '%s\n' "ok" > fixture.txt
 
 # 4. phone numbers vs SVG path data (the record path decides, so write real files)
 mkdir -p art
