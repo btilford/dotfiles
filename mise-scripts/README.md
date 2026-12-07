@@ -16,6 +16,7 @@ like config that gets stowed.
 | `setup-git-spice.sh` | `mise run setup:git-spice` | git template, forge URL, auth, hook retrofit |
 | `setup-sshd.sh` | `mise run setup:sshd` | key-only inbound SSH (macOS, Linux, WSL) from `sshd/` into `/etc` |
 | `no-local-values.sh` | `mise run lint:private` | block private values, patterns and identifiers |
+| `sync-private-gate.sh` | `mise run sync:private-gate` | copy the canonical gate into vendoring repos; `-- --check` lists stale ones |
 | `no-local-values-test.sh` | `mise run test:private-gate` | fixtures for the generic checks; the pin check |
 | `config-secret-refs.py` | `mise run lint:mcp-config`, `audit:mcp-config` | credential-shaped config values must be references, not literals |
 | `shell-files.sh` | — | the **sole** shellcheck file selector |
@@ -143,7 +144,7 @@ Other public repos vendor this file **byte-identically** as `scripts/no-local-va
 with `no-local-values.sha256` beside it; CI there runs `--check-pin`, so a copy cannot
 drift silently. Change it here, run `mise run test:private-gate`, refresh the pin
 (`sha256sum mise-scripts/no-local-values.sh | cut -d' ' -f1 > mise-scripts/no-local-values.sha256`),
-then re-copy both files. Per-repo path skips go in `.no-local-values.exclude`, never in the script.
+then run `mise run sync:private-gate` (repos from `~/.config/dotfiles/private-gate.repos`, untracked) and commit in each. `-- --check` reports stale copies: a repo's own `--check-pin` cannot, since it only catches hand edits. Per-repo path skips go in `.no-local-values.exclude`, never in the script.
 Local entity names stay in `~/.config/dotfiles/scrub.patterns` (local hooks only, never CI);
 CI relies on the generic shape checks: IPs, home paths, phones, emails, infrastructure
 hostnames, internal DNS suffixes and MAC addresses.

@@ -341,6 +341,10 @@ run = [
   "./mise-scripts/no-local-values.sh --all",
 ]
 
+[tasks."sync:private-gate"]
+description = "Copy the canonical private-content gate into the vendoring repos (-- --check to only report stale copies)"
+run = "mise-scripts/sync-private-gate.sh"
+
 [tasks."test:private-gate"]
 description = "Tests for the generic checks in no-local-values.sh (hostnames, internal DNS, MACs)"
 run = "mise-scripts/no-local-values-test.sh"
