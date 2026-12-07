@@ -50,7 +50,7 @@ x="${x}x"
 expect "hostname role+number" fail "ssh ${x}-12 now"
 n=NA
 n="${n}S"
-expect "hostname uppercase" fail "host ${n}12 is up"
+expect "hostname uppercase" fail "host ${n}2 is up"
 expect "hostname dashed prefix" fail "mount home-${n}-3/share"
 expect "hostname product name, no digits" pass "Proxmox VE and UDM Pro are products"
 expect "hostname inside a word" pass "the dynasty1 file"
@@ -115,6 +115,69 @@ sh scripts/no-local-values.sh --all > /dev/null 2>&1 && {
 } || pass=$((pass + 1))
 rm -rf examples
 printf '%s\n' "ok" > fixture.txt
+
+# 3e. round-2 review fixes
+at=@
+# every exempt address is exempt per ADDRESS, never per line
+u=users
+expect "noreply users address then real" fail "123+me${at}${u}${d}noreply${d}github${d}com, bob${at}corp-mail${d}org"
+expect "noreply bare address then real" fail "<noreply${at}anthropic${d}com>, bob${at}corp-mail${d}org"
+expect "noreply addresses alone pass" pass "Co-Authored-By: C <noreply${at}anthropic${d}com> and 123+me${at}${u}${d}noreply${d}github${d}com"
+expect "email followed by html tag" fail "<p>bob${at}corp-mail${d}org<br>"
+expect "email example domain exempt" pass "mail jane${at}example${d}com"
+expect "email example domain then real" fail "jane${at}example${d}com bob${at}corp-mail${d}org"
+mkdir -p examples
+printf '%s\n' "mail bob${at}corp-mail${d}org" > examples/mail.txt
+git add -A > /dev/null 2>&1
+sh scripts/no-local-values.sh --all > /dev/null 2>&1 && {
+  fail=$((fail + 1))
+  echo "FAIL: email under examples/ must be flagged"
+} || pass=$((pass + 1))
+rm -rf examples
+printf '%s\n' ok > fixture.txt
+# MAC followed by a separator, or two MACs joined by a dash
+expect "mac trailing colon" fail "link $m: up"
+expect "mac exempt dash real" fail "aa:bb:cc:dd:ee:ff-$m"
+expect "mac in uuid not flagged" pass "id 550e8400-e29b-41d4-a716-446655440000"
+expect "iso timestamp not a mac" pass "at 2026-12-07-17-16-57"
+# phone / home path: per value, not per line
+ph2=212
+expect "phone fiction number exempt" pass "call ${ph2}-555-0143"
+expect "phone fiction then real" fail "call ${ph2}-555-0143 or ${ph2}-867-5309"
+expect "phone with the word example is still flagged" fail "example: call ${ph2}-867-5309"
+h=/home
+expect "home path capitalised" fail "cd ${h}/Bob/src"
+hu=/Users
+expect "home path macos capitalised" fail "see ${hu}/Ben/x"
+expect "home path wsl" fail "cp /mnt/c${hu}/Ben/x ."
+expect "home path no trailing slash" fail "HOME=${h}/bob"
+us=Users
+expect "home path windows" fail "C:\\${us}\\bob\\x"
+expect "home path placeholder exempt" pass "cd ${h}/user/src and ${hu}/you/x"
+expect "home path placeholder then real" fail "${h}/user/a and ${h}/bob/b"
+expect "home path word example is still flagged" fail "example ${h}/bob/b"
+expect "route /api/Users/list is not a home" pass "GET /api/Users/list"
+expect "placeholder user names exempt" pass "cd ${h}/u/x ${h}/myuser/x /Users/YOURNAME/x"
+expect "email example.invalid exempt" pass "Signature::now(t, t${at}example${d}invalid)"
+# per-platform keep-alive: single-digit hosts stay, version prose is exempt
+expect "hostname single digit flagged" fail "mount ${n}1"
+tn=true
+tn="${tn}nas"
+expect "hostname single digit, long role word, flagged" fail "ssh ${tn}1"
+expect "hostname esxi8 prose" pass "ESXi8 release notes"
+# binary files are skipped identically everywhere (git grep -I)
+ip4=192
+printf 'x\0%s.168.1.5\0 %s-867-5309\0' "$ip4" "$ph2" > blob.bin
+git add -A > /dev/null 2>&1
+sh scripts/no-local-values.sh --all > /dev/null 2>&1 && pass=$((pass + 1)) || {
+  fail=$((fail + 1))
+  echo "FAIL: binary fixture must be skipped"
+}
+rm -f blob.bin
+# a glob-shaped value is a string, not a filename list
+touch zz1 zz2
+expect "globbing off for tokens" fail "ssh ${x}-1 zz*"
+rm -f zz1 zz2
 
 # 4. phone numbers vs SVG path data (the record path decides, so write real files)
 mkdir -p art
