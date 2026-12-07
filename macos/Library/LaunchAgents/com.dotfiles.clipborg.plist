@@ -12,9 +12,11 @@
   dies at once (a broken config) doesn't spin. `launchctl kill TERM` therefore
   restarts it too. To stop it for real, bootout (below).
 
-  `sh -c` because launchd expands neither ~ nor $HOME, and this repo puts no
-  absolute home paths in config. The -x test keeps it a silent no-op on a Mac
-  without a cargo-installed clipborg. Output is appended to
+  It launches the daemon bundle's executable, /Applications/clipborg.app
+  (installed by packaging/macos/bundle.sh in the clipborg repo), not the bare
+  binary: macOS ties the Accessibility and pasteboard grants to the bundle.
+  `sh -c` because launchd does not expand $HOME in an argument. The -x test
+  keeps it a silent no-op on a Mac without the bundle installed. Output is appended to
   ~/Library/Logs/clipborg.log, where Console.app also finds it.
 
   XDG_CONFIG_HOME is deliberately left unset: the daemon falls back to
@@ -38,7 +40,7 @@
     <array>
         <string>/bin/sh</string>
         <string>-c</string>
-        <string>c="$HOME/.cargo/bin/clipborg"; [ -x "$c" ] || exit 0; mkdir -p "$HOME/Library/Logs"; exec "$c" daemon &gt;&gt;"$HOME/Library/Logs/clipborg.log" 2&gt;&amp;1</string>
+        <string>c="/Applications/clipborg.app/Contents/MacOS/clipborg-daemon"; [ -x "$c" ] || exit 0; mkdir -p "$HOME/Library/Logs"; exec "$c" &gt;&gt;"$HOME/Library/Logs/clipborg.log" 2&gt;&amp;1</string>
     </array>
 
     <key>EnvironmentVariables</key>
