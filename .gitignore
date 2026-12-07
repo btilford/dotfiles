@@ -92,6 +92,6 @@ fish/.config/fish/completions/wt.fish
 # exist — the "excluded" tier, so the owner keeps the path. It was tracked from
 # the initial nix->stow import (2c93cd6) and never updated since. Untracking the
 # tip does NOT remove the one historical blob, which is benign: an empty
-# terminator skeleton, no credentials. See docs/publish-audit.md.
+# terminator skeleton, no credentials.
 terminator/.config/terminator/config.bak
 __pycache__/

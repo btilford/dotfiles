@@ -2,12 +2,24 @@
 -- Uses hl.exec_cmd() inside hl.on("hyprland.start") for proper async execution
 
 hl.on("hyprland.start", function()
-  -- Host detection (used for per-host config below).
-  local hf = io.open("/etc/hostname", "r")
-  local host = hf and hf:read("*l") or ""
-  if hf then
-    hf:close()
+  -- Per-machine extras (optional, untracked): ~/.config/hypr/lua/host.local.lua may
+  -- define HOST_LOCAL = { hypridle_config = "<file>", autostart = function() ... end }.
+  -- `*.local.lua` is gitignored, same as monitors.local.lua. With no file, the shared
+  -- defaults below apply unchanged.
+  local host_local_path = os.getenv("HOME") .. "/.config/hypr/lua/host.local.lua"
+  local hlf = io.open(host_local_path, "r")
+  if hlf then
+    hlf:close()
+    -- A broken local file must not stop the rest of autostart.
+    local ok, err = pcall(dofile, host_local_path)
+    if not ok then
+      HOST_LOCAL = nil
+      hl.exec_cmd(
+        "notify-send -u critical 'host.local.lua failed' " .. string.format("%q", tostring(err))
+      )
+    end
   end
+  local host_local = HOST_LOCAL or {}
 
   -- systemd graphical session bootstrap (Hyprland launched via start-hyprland, not uwsm).
   -- Activates graphical-session.target so xdg-desktop-portal can start. Without it the portal
@@ -54,9 +66,9 @@ hl.on("hyprland.start", function()
   -- api keys arrive via EnvironmentFile drop-in, which an exec_cmd from here
   -- cannot reproduce.
 
-  -- Idle/lock daemon — per-host config: hosts in nosuspend_hosts never call systemctl suspend.
-  local nosuspend_hosts = { ["cachyos-fwd"] = true }
-  local hypridle_cfg = nosuspend_hosts[host] and "hypridle.nosuspend.conf" or "hypridle.conf"
+  -- Idle/lock daemon. A machine that must never suspend points hypridle_config at
+  -- hypridle.nosuspend.conf from its host.local.lua.
+  local hypridle_cfg = host_local.hypridle_config or "hypridle.conf"
   hl.exec_cmd("hypridle -c " .. os.getenv("HOME") .. "/.config/hypr/" .. hypridle_cfg)
 
   -- VPN
@@ -178,10 +190,14 @@ hl.on("hyprland.start", function()
   -- Element messenger
   hl.exec_cmd("element-desktop")
 
-  -- OpenCode vault server (cachyos-fwd only — vault lives here)
-  if host == "cachyos-fwd" then
-    hl.exec_cmd(
-      "fish -c 'cd ~/Documents/personal-notes/notes && opencode serve --hostname 0.0.0.0 --port 4096'"
-    )
+  -- Machine-specific services, from host.local.lua.
+  if type(host_local.autostart) == "function" then
+    local ok, err = pcall(host_local.autostart)
+    if not ok then
+      hl.exec_cmd(
+        "notify-send -u critical 'host.local.lua autostart failed' "
+          .. string.format("%q", tostring(err))
+      )
+    end
   end
 end)

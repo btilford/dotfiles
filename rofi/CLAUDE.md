@@ -22,8 +22,9 @@ Installs to `~/.config/rofi/`:
 
 ## Runtime-generated files (NOT stowed / NOT committed)
 
-- `host-dpi.rasi` — per-host DPI override written by `hypr/scripts/Launcher.sh` on each rofi launch
-  (cachyos-fwd gets `dpi: 96`, others empty). Imported by `config.rasi`.
+- `host-dpi.rasi` — per-machine DPI override, imported by `config.rasi`. Machine-local:
+  `hypr/scripts/Launcher.sh` only creates it empty when missing and never overwrites it.
+  A 4K display at scale 1.5 wants `configuration { dpi: 96; }` here.
 - `.current_wallpaper` — symlink managed by wallpaper scripts.
 
 ## How it is launched
