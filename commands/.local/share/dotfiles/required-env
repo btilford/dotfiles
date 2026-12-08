@@ -26,6 +26,7 @@ OLLAMA_HOST	optional	nvim ai.lua (gen.nvim), ollama LaunchAgent	BARE HOST, NO PO
 HERMES_TUI_GATEWAY_URL	optional	hermes	leave unset for the local gateway; only for a remote one, and must be ws:// or wss://
 VOL_SCREENSHOT_ARCHIVE	optional	mise-scripts/visuals	
 DOTFILES_SCREENSHOT_ARCHIVE	optional	mise-scripts/visual-archive.sh	
+NOTES_VAULT	optional	clipborg prompts (research-url, vault-ingest)	Obsidian vault root; a leading ~ is literal and means home. Unset: the agent asks where to save
 DOTFILES_LEMONADE_PREFIX	optional	commands/.local/bin/sync-litellm-models	host-qualified model prefix, e.g. <host>.lemonade; falls back to "lemonade"
 DOTFILES_OLLAMA_PREFIX	optional	commands/.local/bin/sync-litellm-models	host-qualified model prefix, e.g. <host>.ollama; falls back to "ollama"
 DOTFILES_PROFILE	optional	nvim ai.lua, atuin shell drop-ins, launcher Ask tab	"personal" permits a REMOTE gateway; any other value or unset permits loopback only
