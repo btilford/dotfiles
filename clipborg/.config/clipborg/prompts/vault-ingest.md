@@ -1,5 +1,4 @@
-Here is some content to ingest into the Obsidian vault at
-~/Documents/personal-notes/notes/.
+Here is some content to ingest into the Obsidian vault.
 
 If it is a file path or URL, read or fetch it first. Identify how to classify
 and categorize it, what tags it should have, and which directory it belongs

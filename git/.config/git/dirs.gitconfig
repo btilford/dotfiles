@@ -12,8 +12,6 @@
     path = ~/.config/git/profiles/default.gitconfig
 [includeIf "gitdir:~/.config/"]
     path = ~/.config/git/profiles/default.gitconfig
-[includeIf "gitdir:~/Documents/personal-notes/notes/"]
-    path = ~/.config/git/profiles/default.gitconfig
 
 
 # NOTE: profiles/default.gitconfig is NOT in this repo — the private dotfiles repo
