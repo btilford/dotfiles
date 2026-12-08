@@ -153,8 +153,8 @@ ROLE_ALIASES = {
     # qwen2.5-coder-7b is already warm for role/completion, so this costs no
     # extra memory. Qwen3-4B-Instruct-2507 is the better long-term choice
     # (Apache 2.0, CLI-heavy training, 2.4 GB) once imported from Lemonade.
-    "role/assistant": f"{LLAMASWAP_PREFIX}/qwen3-4b-instruct",
-    "role/reasoning": f"{LLAMASWAP_PREFIX}/qwen3.6-35b-mtp",
+    "role/assistant": f"{LLAMASWAP_PREFIX}/qwen3.5-4b-mtp",  # trial 2026-12-08; was qwen3-4b-instruct
+    "role/reasoning": f"{LLAMASWAP_PREFIX}/qwen4-35b-mtp",  # trial 2026-12-08; was qwen3.6-35b-mtp
     # role/agent is the long-context tier: full agent harnesses (Hermes, and
     # anything else holding a multi-turn conversation with tool results in it).
     #
@@ -175,7 +175,7 @@ ROLE_ALIASES = {
     # ever lowered, lower every consumer's context_length with it — an agent
     # configured for more context than the server allocates fails on long
     # conversations only, which reads as a flaky agent rather than a config bug.
-    "role/agent": f"{LLAMASWAP_PREFIX}/qwen3.6-35b-mtp",
+    "role/agent": f"{LLAMASWAP_PREFIX}/qwen4-35b-mtp",  # trial 2026-12-08; was qwen3.6-35b-mtp
 }
 
 HOME = Path.home()
