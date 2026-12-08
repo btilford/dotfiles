@@ -1,4 +1,7 @@
 Here is some content to ingest into the Obsidian vault.
+The vault's root is in the NOTES_VAULT environment variable (run
+`printenv NOTES_VAULT`; a leading ~ means the home directory). If it is unset or
+that directory does not exist, ask the user where to save rather than guessing.
 
 If it is a file path or URL, read or fetch it first. Identify how to classify
 and categorize it, what tags it should have, and which directory it belongs
