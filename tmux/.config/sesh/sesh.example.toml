@@ -30,11 +30,11 @@ startup_command = "yazi"
 
 [[session]]
 name = "Notes"
-path = "~/Documents/personal-notes/notes"
+path = "~/notes"
 
 [[session]]
 name = "PRs"
-path = "~/Documents/personal-notes/notes"
+path = "~/notes"
 startup_command = "gh dash"
 
 # Work sessions are not listed here — they name an employer and internal repos.
