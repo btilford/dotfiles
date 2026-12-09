@@ -245,8 +245,10 @@ models:
             enable_thinking: false
 
   # ---------------------------------------------------------------------------
-  # role/assistant (chat) — since 2026-12-08, replacing qwen3-4b-instruct, which
-  # stays below as an ondemand fallback.
+  # NOT role/assistant. Trialled for chat 2026-12-08 and reverted the same day: the
+  # chat bench (Inbox/2026-12-08-chat-bench) had it tied with qwen3-4b-instruct but
+  # inventing details for non-existent things, which matters for atuin (no tools).
+  # Kept ondemand for tool-using callers.
   #
   # The -MTP repo, not plain unsloth/Qwen3.5-4B-GGUF: the plain GGUF has the MTP
   # layers stripped. With MTP n2: 74 / 93 tok/s prose / code vs 68 / 68 for
@@ -333,7 +335,7 @@ groups:
     exclusive: false
     members:
       - "qwen2.5-coder-7b"
-      - "qwen3.5-4b-mtp"
+      - "qwen3-4b-instruct"
 
   # Deliberately requested, not continuously used. `exclusive: false` is the half
   # that matters — it is what leaves the warm group standing.
@@ -348,6 +350,6 @@ groups:
     members:
       - "qwen3.6-35b-mtp"
       - "qwen4-35b-mtp"
-      - "qwen3-4b-instruct"
+      - "qwen3.5-4b-mtp"
       - "gemma3-27b"
       - "gemma3-4b"
