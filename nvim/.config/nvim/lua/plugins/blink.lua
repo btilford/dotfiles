@@ -9,7 +9,7 @@ local default_sources = { "lsp", "path", "snippets", "lazydev" }
 local providers = {
   lazydev = { module = "lazydev.integrations.blink", score_offset = 100 },
 }
-if ai.enabled then
+if ai.completion_enabled then
   table.insert(default_sources, "minuet")
   providers.minuet = {
     name = "minuet",
@@ -27,7 +27,7 @@ return {
       -- AI completion. `cond`, matching the spec in plugins/ai.lua — a bare
       -- `ai.enabled and "…" or nil` would leave a nil at index 1 of this list,
       -- which stops ipairs dead and would drop LuaSnip and friends with it.
-      { "milanglacier/minuet-ai.nvim", cond = ai.enabled },
+      { "milanglacier/minuet-ai.nvim", cond = ai.completion_enabled },
       -- Snippet Engine
       {
         "L3MON4D3/LuaSnip",

@@ -361,8 +361,9 @@ return {
 
   {
     "milanglacier/minuet-ai.nvim",
-    -- Loads only when an AI gateway is configured and permitted; see the top of this file.
-    cond = local_ai,
+    -- Loads when EITHER completion backend is available: the AI gateway, or a
+    -- loopback AI_COMPLETION_ENDPOINT. See lua/ai-gate.lua.
+    cond = ai.completion_enabled,
     -- LuaSnip is a dependency for keymap precedence, not for any API. Both map
     -- <C-k> and <C-e>, lazy.nvim orders unrelated specs arbitrarily, and the
     -- last config to run wins -- so the two keys did different things in
@@ -370,43 +371,168 @@ return {
     -- every time, and the maps below then layer over LuaSnip deliberately.
     dependencies = { "nvim-lua/plenary.nvim", "L3MON4D3/LuaSnip" },
     config = function()
-      require("minuet").setup({
-        provider = "openai_compatible",
-        provider_options = {
-          openai_compatible = {
-            model = "role/completion",
-            end_point = litellm .. "/v1/chat/completions",
-            api_key = neovim_api_key,
-            stream = true,
-            optional = {
-              max_tokens = 256,
-              temperature = 0.2,
-              top_p = 0.95,
-              stop = { "```" },
-            },
-          },
-        },
-        context_window = 4096,
-        context_ratio = 0.75,
+      -- Two completion backends, switchable at runtime with :AiCompletion.
+      --
+      --   local    fill-in-the-middle against AI_COMPLETION_ENDPOINT (this
+      --            host's Ollama or llama-server). Works offline.
+      --   gateway  chat-style completion of role/completion via AI_GATEWAY.
+      --
+      -- Each is a minuet *preset*: switching deep-merges the preset over the
+      -- live config, so a preset must carry every field that differs between
+      -- backends (provider, context, throttle), not just the provider name.
+      -- Only backends the gate permits are defined, so a work machine never has
+      -- a gateway preset to switch to.
+      local backends = {}
+      local provider_options = {}
 
-        -- Tuned to the round trip, which differs by an order of magnitude
-        -- between the two backends this file serves. Measured on the local
-        -- Ollama, 2026-08-31: role/completion (qwen2.5-coder:3b) answers in
-        -- 171ms to first token at 57 tok/s, warm and fully on GPU. The previous
-        -- 1000/400 was fitted to the homelab gateway across the network, and at
-        -- local latency it is the dominant cost — it makes a fast model feel
-        -- slower than it is.
+      if ai.local_completion then
+        -- Real FIM: prefix and suffix go to /v1/completions and the server
+        -- applies the model's own FIM template. The chat provider below cannot
+        -- do this — it asks an instruct model to imitate infill in prose, which
+        -- a base FIM model (Seed-Coder) does not follow at all.
         --
-        -- These are a floor, not a target: too low and every keystroke burns a
-        -- request the next keystroke discards, which on a laptop is battery and
-        -- heat rather than someone else's GPU.
-        throttle = ai.is_loopback(ai.gateway) and 400 or 1000,
-        debounce = ai.is_loopback(ai.gateway) and 150 or 400,
+        -- The model is the FIM winner from the 2026-12 bench: Seed-Coder-8B
+        -- Q4_K_M, whole-line p50 0.25 s / sim 0.82 on an M2 Pro, against 1.67 s
+        -- / 0.70 for qwen2.5-coder-7b. On Ollama it must be imported WITH its
+        -- FIM template (suffix-first, SPM); see the vault's
+        -- Tasks/roll-out-seed-coder-completion.
+        provider_options.openai_fim_compatible = {
+          name = "local",
+          model = vim.env.AI_COMPLETION_MODEL or "fim-seed",
+          end_point = ai.completion_endpoint:gsub("/+$", "") .. "/v1/completions",
+          -- Loopback takes no auth. A function, so nothing reads the environment.
+          api_key = function()
+            return "local"
+          end,
+          stream = true,
+          -- Raw prefix and suffix. minuet's default prepends language and
+          -- indentation comments to the prefix; the bench measured raw code, and
+          -- a base model will happily continue the comment instead.
+          template = {
+            prompt = function(before)
+              return before
+            end,
+            suffix = function(_, after)
+              return after
+            end,
+          },
+          optional = { max_tokens = 128, temperature = 0, stop = { "\n\n" } },
+        }
+        backends["local"] = {
+          provider = "openai_fim_compatible",
+          -- Characters, not tokens: ~2k tokens. Cold prefill is the slow part
+          -- on a laptop (Seed-Coder: ~4 s at 1k tokens, ~13 s at 4k on an M2
+          -- Pro), so this stays near the bench's 1.7k-token prefix. Warm, the
+          -- server reuses the cached prefix and it costs nothing.
+          context_window = 8000,
+          context_ratio = 0.75,
+          throttle = 400,
+          debounce = 150,
+          -- One, as benched. minuet's default of 3 runs three generations on a
+          -- laptop GPU for each request, and against Ollama the extra ones came
+          -- back empty anyway.
+          n_completions = 1,
+        }
+      end
+
+      if ai.enabled then
+        provider_options.openai_compatible = {
+          model = "role/completion",
+          end_point = litellm .. "/v1/chat/completions",
+          api_key = neovim_api_key,
+          stream = true,
+          optional = {
+            max_tokens = 256,
+            temperature = 0.2,
+            top_p = 0.95,
+            stop = { "```" },
+          },
+        }
+        backends.gateway = {
+          provider = "openai_compatible",
+          context_window = 4096,
+          context_ratio = 0.75,
+          -- Tuned to the round trip, which differs by an order of magnitude
+          -- between a loopback gateway and the homelab one. Measured on the
+          -- local Ollama, 2026-08-31: role/completion (qwen2.5-coder:3b)
+          -- answers in 171ms to first token at 57 tok/s, warm and fully on GPU.
+          -- The 1000/400 is fitted to the homelab gateway across the network,
+          -- and at local latency it is the dominant cost — it makes a fast
+          -- model feel slower than it is.
+          --
+          -- These are a floor, not a target: too low and every keystroke burns
+          -- a request the next keystroke discards, which on a laptop is battery
+          -- and heat rather than someone else's GPU.
+          throttle = ai.is_loopback(ai.gateway) and 400 or 1000,
+          debounce = ai.is_loopback(ai.gateway) and 150 or 400,
+          -- minuet's default, stated so switching back from local restores it.
+          n_completions = 3,
+        }
+      end
+
+      -- Startup backend: AI_COMPLETION_BACKEND if it names one that exists
+      -- here, else local when this host has it (works offline), else gateway.
+      local current = vim.env.AI_COMPLETION_BACKEND
+      if not backends[current] then
+        current = backends["local"] and "local" or "gateway"
+      end
+
+      -- A COPY: minuet keeps the presets table it is given and adds an
+      -- `original` entry to it, which would otherwise show up below as a third
+      -- backend — and :AiCompletion toggle picked it.
+      require("minuet").setup(vim.tbl_extend("force", {
+        provider_options = provider_options,
+        presets = vim.deepcopy(backends),
         notify = false,
         virtualtext = {
           auto_trigger_ft = {},
           -- keymap managed via explicit vim.keymap.set below for telescope/fzf searchability
         },
+      }, backends[current]))
+
+      -- :AiCompletion            show the active backend
+      -- :AiCompletion toggle     switch to the other one
+      -- :AiCompletion local|gateway
+      local names = vim.tbl_keys(backends)
+      table.sort(names)
+      vim.api.nvim_create_user_command("AiCompletion", function(opts)
+        local want = opts.args
+        if want == "" then
+          vim.notify(
+            "completion backend: " .. current .. " (available: " .. table.concat(names, ", ") .. ")",
+            vim.log.levels.INFO,
+            { title = "minuet" }
+          )
+          return
+        end
+        if want == "toggle" then
+          want = current
+          for _, n in ipairs(names) do
+            if n ~= current then
+              want = n
+            end
+          end
+        end
+        if not backends[want] then
+          vim.notify(
+            "no "
+              .. want
+              .. " completion backend on this host (available: "
+              .. table.concat(names, ", ")
+              .. ")",
+            vim.log.levels.WARN,
+            { title = "minuet" }
+          )
+          return
+        end
+        require("minuet").change_preset(want)
+        current = want
+      end, {
+        nargs = "?",
+        complete = function()
+          return vim.list_extend({ "toggle" }, vim.deepcopy(names))
+        end,
+        desc = "AI (Minuet): Show or switch the completion backend (local FIM / gateway)",
       })
 
       -- Explicit keymaps so they appear in telescope/fzf keymap search.
