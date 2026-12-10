@@ -75,11 +75,30 @@ else
   enabled = is_loopback(gateway)
 end
 
+-- Inline completion can also run against a FIM server on this host, separately
+-- from AI_GATEWAY. The gateway carries chat (role/reasoning has no local
+-- equivalent), so pointing AI_GATEWAY at a laptop's Ollama to get local
+-- completion would break chat. AI_COMPLETION_ENDPOINT is the second endpoint.
+--
+-- It is LOOPBACK ONLY, on every profile. A remote value is ignored, not
+-- honoured on "personal": its whole point is that completion keeps working with
+-- no network, and the remote case is already AI_GATEWAY's job, with the profile
+-- rule above. One variable, one rule, so a work machine cannot be talked into a
+-- remote endpoint through this side door.
+local completion_endpoint = vim.env.AI_COMPLETION_ENDPOINT
+local local_completion = vim.env.DOTFILES_AI ~= "off" and is_loopback(completion_endpoint)
+
 -- Named for the variable that supplies it, not for whatever happens to be
 -- serving: LiteLLM on the homelab, Ollama on a laptop. Only read where
 -- `enabled` is true, so a consumer never has to handle nil.
 M.gateway = gateway
 M.enabled = enabled
 M.is_loopback = is_loopback
+
+-- Only read where `local_completion` is true. minuet loads when EITHER backend
+-- is available; plugins/ai.lua owns the choice between them (:AiCompletion).
+M.completion_endpoint = completion_endpoint
+M.local_completion = local_completion
+M.completion_enabled = enabled or local_completion
 
 return M

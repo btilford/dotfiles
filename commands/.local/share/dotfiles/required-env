@@ -19,6 +19,9 @@ INFISICAL_DOMAIN	required	commands/.local/bin/sync-litellm-models	script exits w
 INFISICAL_PROJECT	required	commands/.local/bin/sync-litellm-models	project id, not a credential
 LITELLM_GATEWAY	required	sync-litellm-models, nvim ai.lua	LiteLLM specifically; ai.lua reads it only as an AI_GATEWAY fallback. No default: absent means off
 AI_GATEWAY	required	nvim ai.lua, atuin ai, continue, launcher Ask tab	OpenAI-compatible endpoint for THIS host; loopback unless DOTFILES_PROFILE=personal
+AI_COMPLETION_ENDPOINT	optional	nvim ai.lua (minuet)	this host's FIM server for local inline completion, e.g. http://127.0.0.1:11434. LOOPBACK ONLY on every profile; a remote value is ignored. Per host, so set it in a 99-local drop-in, not a shared host file
+AI_COMPLETION_BACKEND	optional	nvim ai.lua (minuet)	startup backend, local|gateway; default local when AI_COMPLETION_ENDPOINT is set. Switch at runtime with :AiCompletion
+AI_COMPLETION_MODEL	optional	nvim ai.lua (minuet)	model name on AI_COMPLETION_ENDPOINT; defaults to fim-seed (Seed-Coder-8B imported with its FIM template)
 DOTFILES_AI	optional	nvim ai.lua, launcher Ask tab	kill switch: "off" disables every AI integration whatever else is set
 LEMONADE_URL	optional	commands/.local/bin/sync-litellm-models	
 OLLAMA_URL	optional	commands/.local/bin/sync-litellm-models	

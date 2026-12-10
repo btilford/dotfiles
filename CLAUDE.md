@@ -573,6 +573,7 @@ Three variables, in order of authority:
 | `DOTFILES_AI=off` | kill switch. Nothing loads, whatever else is set. |
 | `AI_GATEWAY` | this host's OpenAI-compatible endpoint. Falls back to `LITELLM_GATEWAY`. |
 | `DOTFILES_PROFILE` | `personal` permits a **remote** gateway; anything else permits **loopback only**. |
+| `AI_COMPLETION_ENDPOINT` | a second, **loopback-only** endpoint for minuet's local FIM completion (any profile). `:AiCompletion` toggles local/gateway; see `nvim/README.md`. |
 
 So the homelab keeps working unchanged, a work laptop can run its own models,
 and a work laptop cannot reach the homelab gateway. Absence of a gateway means

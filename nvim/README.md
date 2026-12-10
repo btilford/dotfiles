@@ -63,6 +63,34 @@ So the homelab keeps working, a work laptop can serve its own models over
 loopback, and a work laptop cannot reach the homelab gateway. No gateway means
 OFF — never "try somewhere else".
 
+### Inline completion: local FIM or the gateway
+
+minuet can complete against a second endpoint, separate from `AI_GATEWAY`, so a
+laptop can complete offline from its own model while chat still goes to the
+homelab (`role/reasoning` has no local equivalent).
+
+| Variable | Effect |
+| --- | --- |
+| `AI_COMPLETION_ENDPOINT` | this host's FIM server, e.g. `http://127.0.0.1:11434`. **Loopback only, any profile.** |
+| `AI_COMPLETION_BACKEND` | `local` or `gateway` at startup. Default: `local` when the endpoint is set. |
+| `AI_COMPLETION_MODEL` | model on that endpoint. Default `fim-seed`. |
+
+A remote `AI_COMPLETION_ENDPOINT` is ignored, whatever the profile. The value is
+per host, so set it in a `99-local` drop-in rather than a shared host file.
+
+`local` sends real fill-in-the-middle (prefix + suffix to `/v1/completions`);
+`gateway` is the chat-style `role/completion` it always was. minuet loads when
+either is available. Switch at runtime:
+
+```vim
+:AiCompletion            " show the active backend
+:AiCompletion toggle     " flip local <-> gateway
+:AiCompletion local      " or gateway
+```
+
+A host only gets the backends its gate permits, so a work machine has no
+`gateway` to toggle to.
+
 This replaced a `DOTFILES_PROFILE == "personal"` check, which answered "whose
 laptop is this". That is the wrong question, and it ruled out the case this gate
 exists for: **an inference server running on the work machine itself**, which
