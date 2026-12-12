@@ -34,6 +34,12 @@
 # is repetitive on purpose — macro support varies between llama-swap releases,
 # and a config that fails to parse takes every model down at once.
 #
+# IMAGE IS PINNED BY DIGEST (2026-12-08): the `rocm-10.0` tag as pulled that day
+# (llama.cpp b13004). rocm-7.14 stopped rebuilding at b10235. Moving to that build
+# gave Qwen3.6-35B +18-23% decode and +56-65% prefill with no other change
+# (Tasks/try-qwen4-35b-strix-halo.md). To refresh: pull the tag, re-run the bench
+# (~/.local/state/qwen4-bench), then swap the digest here.
+#
 # MODEL PATHS ARE INSIDE THE CONTAINER
 #
 # /srv/models is bind-mounted read-only at /models. The store is deliberately
@@ -70,12 +76,38 @@ models:
       --security-opt seccomp=unconfined
       -p 127.0.0.1:${PORT}:${PORT}
       -v /srv/models:/models:ro
-      docker.io/kyuz0/amd-strix-halo-toolboxes:rocm-7.14
+      docker.io/kyuz0/amd-strix-halo-toolboxes@sha256:7658b1492041f446922f00620e13943db2dec60ac018d3e02d5003181cdcb4e8
       llama-server --host 0.0.0.0 --port ${PORT}
       -m /models/qwen2.5-coder-7b-instruct-q4_k_m.gguf
       -ngl 99 --flash-attn on -c 8192
     # Never unload: an inline completion model that has to cold-start has already
     # missed its latency budget.
+    ttl: 0
+
+  # Inline FIM completion for nvim/minuet (raw /v1/completions, prompt built
+  # client-side in SPM order). Won the 2026-12-08 FIM bench on this box:
+  # whole-line warm p50 0.25 s, sim 0.82 vs qwen2.5-coder-7b 0.76 s / 0.70.
+  # Base model, NO chat template — never point a chat role at it.
+  # The --override-kv/--spm-infill flags only matter for /infill (the GGUF lacks
+  # FIM token metadata); kept so /infill clients work too.
+  # -np 1: one slot, so every keystroke's request reuses the same prompt cache.
+  "seed-coder-8b":
+    proxy: "http://127.0.0.1:${PORT}"
+    cmd: >
+      podman run --rm -i --name llamaswap-seed-coder-8b
+      --device /dev/kfd --device /dev/dri
+      --group-add keep-groups
+      --security-opt seccomp=unconfined
+      -p 127.0.0.1:${PORT}:${PORT}
+      -v /srv/models:/models:ro
+      docker.io/kyuz0/amd-strix-halo-toolboxes@sha256:7658b1492041f446922f00620e13943db2dec60ac018d3e02d5003181cdcb4e8
+      llama-server --host 0.0.0.0 --port ${PORT}
+      -m /models/hf/hub/models--mradermacher--Seed-Coder-8B-Base-GGUF/snapshots/fb2536d081cc408d9067b0d00281f99a2a811cf0/Seed-Coder-8B-Base.Q4_K_M.gguf
+      -ngl 99 --flash-attn on -c 16384 -b 4096 -np 1
+      --override-kv tokenizer.ggml.fim_pre_token_id=int:124
+      --override-kv tokenizer.ggml.fim_suf_token_id=int:125
+      --override-kv tokenizer.ggml.fim_mid_token_id=int:126
+      --spm-infill
     ttl: 0
 
   # ---------------------------------------------------------------------------
@@ -97,7 +129,7 @@ models:
       --security-opt seccomp=unconfined
       -p 127.0.0.1:${PORT}:${PORT}
       -v /srv/models:/models:ro
-      docker.io/kyuz0/amd-strix-halo-toolboxes:rocm-7.14
+      docker.io/kyuz0/amd-strix-halo-toolboxes@sha256:7658b1492041f446922f00620e13943db2dec60ac018d3e02d5003181cdcb4e8
       llama-server --host 0.0.0.0 --port ${PORT}
       -m /models/gemma3-4b-it-qat/gemma-3-4b-it-q4_0.gguf
       -ngl 99 --flash-attn on -c 8192
@@ -118,7 +150,7 @@ models:
       --security-opt seccomp=unconfined
       -p 127.0.0.1:${PORT}:${PORT}
       -v /srv/models:/models:ro
-      docker.io/kyuz0/amd-strix-halo-toolboxes:rocm-7.14
+      docker.io/kyuz0/amd-strix-halo-toolboxes@sha256:7658b1492041f446922f00620e13943db2dec60ac018d3e02d5003181cdcb4e8
       llama-server --host 0.0.0.0 --port ${PORT}
       -m /models/gemma3-27b-it-qat/gemma-3-27b-it-q4_0.gguf
       -ngl 99 --flash-attn on -c 16384
@@ -153,7 +185,7 @@ models:
       --security-opt seccomp=unconfined
       -p 127.0.0.1:${PORT}:${PORT}
       -v /srv/models:/models:ro
-      docker.io/kyuz0/amd-strix-halo-toolboxes:rocm-7.14
+      docker.io/kyuz0/amd-strix-halo-toolboxes@sha256:7658b1492041f446922f00620e13943db2dec60ac018d3e02d5003181cdcb4e8
       llama-server --host 0.0.0.0 --port ${PORT}
       -m /models/hf/hub/models--unsloth--Qwen3-4B-Instruct-2507-GGUF/snapshots/a06e946bb6b655725eafa393f4a9745d460374c9/Qwen3-4B-Instruct-2507-Q4_K_M.gguf
       -ngl 99 --flash-attn on -c 65536
@@ -221,7 +253,7 @@ models:
       --security-opt seccomp=unconfined
       -p 127.0.0.1:${PORT}:${PORT}
       -v /srv/models:/models:ro
-      docker.io/kyuz0/amd-strix-halo-toolboxes:rocm-7.14
+      docker.io/kyuz0/amd-strix-halo-toolboxes@sha256:7658b1492041f446922f00620e13943db2dec60ac018d3e02d5003181cdcb4e8
       llama-server --host 0.0.0.0 --port ${PORT}
       -m /models/hf/hub/models--unsloth--Qwen3.6-35B-A3B-MTP-GGUF/snapshots/5bc3e238d916f48a861bac2f8a1990a0e9b7e98d/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf
       -ngl 99 --flash-attn on -c 131072
@@ -232,6 +264,41 @@ models:
     # chat_template_kwargs (Obsidian Web Clipper's interpreter) then get a blank
     # answer. `:nothink` is an alias to the SAME loaded instance — no reload, no
     # second copy in memory — with thinking switched off per request.
+    filters:
+      setParamsByID:
+        "${MODEL_ID}:nothink":
+          chat_template_kwargs:
+            enable_thinking: false
+
+  # ---------------------------------------------------------------------------
+  # role/reasoning + role/agent — ON TRIAL from 2026-12-08 for a few days of real
+  # use. qwen3.6-35b-mtp above stays loadable by name as the fallback.
+  #
+  # Bench (same image, MTP n2): Qwen4 54 / 79 tok/s prose / code, 890 t/s prefill
+  # on 42k, 1.1 s cache-hit; Qwen3.6 70 / 88, 1098 t/s, 0.3 s. So it is ~20%
+  # slower and ~14 GiB bigger. It is here to judge answer quality, which the bench
+  # could not separate. Full numbers: Tasks/try-qwen4-35b-strix-halo.md.
+  #
+  # `-ot per_layer_token_embd=CPU` keeps the per-layer engram table in system RAM
+  # (upstream recommendation). `-lm dio` loads with direct I/O: mmap loading of
+  # this model was reported to lock up GTT on Strix Halo.
+  # ---------------------------------------------------------------------------
+  "qwen4-35b-mtp":
+    proxy: "http://127.0.0.1:${PORT}"
+    cmd: >
+      podman run --rm -i --name llamaswap-qwen4-35b-mtp
+      --device /dev/kfd --device /dev/dri
+      --group-add keep-groups
+      --security-opt seccomp=unconfined
+      -p 127.0.0.1:${PORT}:${PORT}
+      -v /srv/models:/models:ro
+      docker.io/kyuz0/amd-strix-halo-toolboxes@sha256:7658b1492041f446922f00620e13943db2dec60ac018d3e02d5003181cdcb4e8
+      llama-server --host 0.0.0.0 --port ${PORT}
+      -m /models/hf/hub/models--unsloth--Qwen4-35B-A3B-GGUF/snapshots/252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+      -ngl 99 --flash-attn on -c 131072 -np 1 --jinja
+      --spec-type draft-mtp --spec-draft-n-max 2
+      -ot per_layer_token_embd=CPU -lm dio
+    ttl: 900
     filters:
       setParamsByID:
         "${MODEL_ID}:nothink":
@@ -262,6 +329,7 @@ groups:
     exclusive: false
     members:
       - "qwen2.5-coder-7b"
+      - "seed-coder-8b"
       - "qwen3-4b-instruct"
 
   # Deliberately requested, not continuously used. `exclusive: false` is the half
@@ -276,5 +344,6 @@ groups:
     exclusive: false
     members:
       - "qwen3.6-35b-mtp"
+      - "qwen4-35b-mtp"
       - "gemma3-27b"
       - "gemma3-4b"
