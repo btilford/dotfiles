@@ -84,6 +84,32 @@ models:
     # missed its latency budget.
     ttl: 0
 
+  # Inline FIM completion for nvim/minuet (raw /v1/completions, prompt built
+  # client-side in SPM order). Won the 2026-12-08 FIM bench on this box:
+  # whole-line warm p50 0.25 s, sim 0.82 vs qwen2.5-coder-7b 0.76 s / 0.70.
+  # Base model, NO chat template — never point a chat role at it.
+  # The --override-kv/--spm-infill flags only matter for /infill (the GGUF lacks
+  # FIM token metadata); kept so /infill clients work too.
+  # -np 1: one slot, so every keystroke's request reuses the same prompt cache.
+  "seed-coder-8b":
+    proxy: "http://127.0.0.1:${PORT}"
+    cmd: >
+      podman run --rm -i --name llamaswap-seed-coder-8b
+      --device /dev/kfd --device /dev/dri
+      --group-add keep-groups
+      --security-opt seccomp=unconfined
+      -p 127.0.0.1:${PORT}:${PORT}
+      -v /srv/models:/models:ro
+      docker.io/kyuz0/amd-strix-halo-toolboxes@sha256:7658b1492041f446922f00620e13943db2dec60ac018d3e02d5003181cdcb4e8
+      llama-server --host 0.0.0.0 --port ${PORT}
+      -m /models/hf/hub/models--mradermacher--Seed-Coder-8B-Base-GGUF/snapshots/fb2536d081cc408d9067b0d00281f99a2a811cf0/Seed-Coder-8B-Base.Q4_K_M.gguf
+      -ngl 99 --flash-attn on -c 16384 -b 4096 -np 1
+      --override-kv tokenizer.ggml.fim_pre_token_id=int:124
+      --override-kv tokenizer.ggml.fim_suf_token_id=int:125
+      --override-kv tokenizer.ggml.fim_mid_token_id=int:126
+      --spm-infill
+    ttl: 0
+
   # ---------------------------------------------------------------------------
   # role/assistant — atuin's `?` prompt and quick shell questions.
   #
@@ -303,6 +329,7 @@ groups:
     exclusive: false
     members:
       - "qwen2.5-coder-7b"
+      - "seed-coder-8b"
       - "qwen3-4b-instruct"
 
   # Deliberately requested, not continuously used. `exclusive: false` is the half
