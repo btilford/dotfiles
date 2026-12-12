@@ -12,14 +12,16 @@ Documentation=file://%h/.config/kmonad/au05.kbd
 # AU05's keyboard interface.
 #
 # The dongle drops off the bus on its own (firmware idle-disconnect) and may be
-# unplugged for hours. kmonad exits when its device goes away; ExecStartPre then
+# unplugged for hours. kmonad exits when its device goes away; ExecStart then
 # waits for it to come back instead of burning through a restart limit.
+#
+# The wait lives in ExecStart, not ExecStartPre: a unit stuck in start-pre never
+# goes active, so default.target never finishes starting and every user unit
+# ordered After=default.target (remote-pi-supervisord) hangs behind it.
 
 [Service]
 Type=exec
-ExecStartPre=/bin/sh -c 'until ls /dev/input/by-id/usb-AU05_AU05_*-if02-event-kbd >/dev/null 2>&1; do sleep 2; done'
-ExecStart=/bin/sh -c 'dev=$(ls /dev/input/by-id/usb-AU05_AU05_*-if02-event-kbd | head -n1); exec /usr/bin/kmonad -i "device-file \\"$dev\\"" %h/.config/kmonad/au05.kbd'
-TimeoutStartSec=infinity
+ExecStart=/bin/sh -c 'until dev=$(ls /dev/input/by-id/usb-AU05_AU05_*-if02-event-kbd 2>/dev/null | head -n1); [ -n "$dev" ]; do sleep 2; done; exec /usr/bin/kmonad -i "device-file \\"$dev\\"" %h/.config/kmonad/au05.kbd'
 Restart=always
 RestartSec=2
 Nice=-20
