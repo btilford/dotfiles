@@ -1,5 +1,5 @@
 {
-  "lastChangelogVersion": "0.79.1",
+  "lastChangelogVersion": "1.8.0",
   "defaultProvider": "litellm",
   "defaultModel": "role/reasoning",
   "defaultThinkingLevel": "medium",
@@ -42,9 +42,37 @@
     "anthropicExtraUsage": true
   },
   "packages": [
-    "npm:@plannotator/pi-extension"
+    "npm:@plannotator/pi-extension",
+    "npm:pi-agent-extensions",
+    "npm:pi-mcp-adapter",
+    "npm:@vigolium/piolium",
+    "npm:pi-web-access",
+    "npm:pi-subagents",
+    "npm:@juicesharp/rpiv-ask-user-question",
+    "npm:pi-lens",
+    "npm:@getpipher/vision",
+    "npm:pi-paster",
+    "npm:@agent-sh/computer-use-linux",
+    "npm:@burneikis/pi-vim",
+    "npm:@vimsucks/pi-goon",
+    "npm:@deathbeam/pi-images",
+    "npm:pi-ide-context",
+    "npm:remote-pi"
   ],
   "npmCommand": [
     "bun"
-  ]
+  ],
+  "extensions": [
+    "-builtin:mcp"
+  ],
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:pi-mcp-adapter\",\"scope\":\"user\"}": "7.0.1",
+    "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.48.0",
+    "{\"source\":\"npm:pi-subagents\",\"scope\":\"user\"}": "0.90.0",
+    "{\"source\":\"npm:pi-lens\",\"scope\":\"user\"}": "4.6.1"
+  },
+  "showHardwareCursor": true,
+  "steeringMode": "one-at-a-time",
+  "fullscreenExitOutput": "transcript",
+  "theme": "piolium-srcery"
 }
