@@ -16,6 +16,8 @@ like config that gets stowed.
 | `setup-git-spice.sh` | `mise run setup:git-spice` | git template, forge URL, auth, hook retrofit |
 | `setup-sshd.sh` | `mise run setup:sshd` | key-only inbound SSH (macOS, Linux, WSL) from `sshd/` into `/etc` |
 | `no-local-values.sh` | `mise run lint:private` | block private values, patterns and identifiers |
+| `sync-private-gate.sh` | `mise run sync:private-gate` | copy the canonical gate into vendoring repos; `-- --check` lists stale ones |
+| `no-local-values-test.sh` | `mise run test:private-gate` | fixtures for every check and mode; part of `mise run lint` |
 | `config-secret-refs.py` | `mise run lint:mcp-config`, `audit:mcp-config` | credential-shaped config values must be references, not literals |
 | `shell-files.sh` | — | the **sole** shellcheck file selector |
 | `yaml-files.sh` | — | the **sole** yamllint file selector |
@@ -135,3 +137,24 @@ section**. An agent-launched compositor destroyed the live desktop session on th
 machine on 2026-07-26. The backend is forced via environment
 (`WLR_BACKENDS=headless`), never via a config file, and a failed compositor start
 is never retried in a loop.
+
+## `no-local-values.sh` is the canonical private-content gate
+
+Other public repos vendor this file **byte-identically** as `scripts/no-local-values.sh`
+with `no-local-values.sha256` beside it; CI there runs `--check-pin`, so a copy cannot
+drift silently. Change it here, run `mise run test:private-gate`, refresh the pin
+(`sha256sum mise-scripts/no-local-values.sh | cut -d' ' -f1 > mise-scripts/no-local-values.sha256`),
+then run `mise run sync:private-gate` (repos from `~/.config/dotfiles/private-gate.repos`, untracked) and commit in each. `-- --check` reports stale copies: a repo's own `--check-pin` cannot, since it only catches hand edits. Per-repo path skips go in `.no-local-values.exclude`, never in the script.
+Local entity names stay in `~/.config/dotfiles/scrub.patterns` (local hooks only, never CI);
+CI relies on the generic shape checks: IPs, home paths, phones, emails, infrastructure
+hostnames, internal DNS suffixes, mDNS names and MAC addresses, each exempting only
+specific placeholder values. A line can opt out of those shape checks with the visible
+marker `gate-allow` (never out of `local.env`, `scrub.patterns` or digests).
+
+Modes: no argument = staged additions; `--all` = tracked tree (withholds content);
+`--message FILE`; `--range BASE [HEAD]` = every commit message in the range plus
+`$GATE_TITLE` / `$GATE_BODY`, printing only SHAs, which is what every CI job should call.
+An optional committed `.no-local-values.digests` holds `printf '%s\n' TOKEN | sha256sum`
+digests of lower-cased private tokens (4+ alphanumerics, e.g. one label of a private
+hostname), so a PUBLIC repo can block them without naming them; the finding never prints
+the token.

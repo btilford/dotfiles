@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# SPDX-FileCopyrightText: 2025-present Ahum Maitra theahummaitra@gmail.com
+# SPDX-FileCopyrightText: 2025-present Ahum Maitra theahummaitra@gmail.com gate-allow
 #
 # SPDX-License-Identifier: 	GPL-3.0-or-later
 
@@ -81,7 +81,7 @@ if wallust theme -- "${choice}"; then
   done
 
   # Phase 2: stability (avoid reading half-written files)
-  if [ $ok -eq 1 ]; then
+  if [ "$ok" -eq 1 ]; then
     for _ in 1 2 3; do
       sizes_a=()
       mtimes_a=()

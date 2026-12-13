@@ -45,6 +45,8 @@ lint:private:
   # No mise/tooling in CI: the script is POSIX sh using only git/grep/sed, the same
   # constraint mise-scripts/shell-files.sh works under. No local.env here, so only the
   # generic pattern half runs — the value half is a developer-machine gate.
+  variables:
+    GIT_DEPTH: "0"
   image:
     # alpine/git because the script needs BOTH git and sh; the shellcheck image has
     # no git. entrypoint must be cleared — alpine/git's entrypoint is `git`, so a
@@ -53,7 +55,12 @@ lint:private:
     name: alpine/git@sha256:b4d933c7185b5cc9da7704f2c6e19d477f935ea31a50d9a017ffce2bbd1109a3
     entrypoint: [""]
   script:
+    - ./mise-scripts/no-local-values.sh --check-pin
+    - ./mise-scripts/no-local-values-test.sh
     - ./mise-scripts/no-local-values.sh --all
+    # Every commit message in the MR/push range plus the MR title and description; the
+    # gate withholds content and names only the commit SHA, so the log stays clean.
+    - GATE_TITLE="${CI_MERGE_REQUEST_TITLE:-}" GATE_BODY="${CI_MERGE_REQUEST_DESCRIPTION:-}" ./mise-scripts/no-local-values.sh --range "${CI_MERGE_REQUEST_DIFF_BASE_SHA:-${CI_COMMIT_BEFORE_SHA:-}}" "$CI_COMMIT_SHA"
 
 lint:secrets:
   stage: lint

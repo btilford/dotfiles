@@ -298,6 +298,7 @@ depends = [
   "lint:secrets",
   "lint:mcp-config",
   "lint:private",
+  "test:private-gate",
   "lint:yaml",
   "lint:json",
   "lint:nu",
@@ -336,7 +337,18 @@ description = "block machine-local hostnames/IPs/serials from entering the repo"
 # Two halves: values read from the untracked ~/.config/dotfiles/local.env (so no
 # private string is ever committed as a denylist), plus generic patterns that are
 # private by shape. CI has no local.env, which is why the pattern half exists.
-run = "./mise-scripts/no-local-values.sh --all"
+run = [
+  "./mise-scripts/no-local-values.sh --check-pin",
+  "./mise-scripts/no-local-values.sh --all",
+]
+
+[tasks."sync:private-gate"]
+description = "Copy the canonical private-content gate into the vendoring repos (-- --check to only report stale copies)"
+run = "./mise-scripts/sync-private-gate.sh"
+
+[tasks."test:private-gate"]
+description = "Tests for the private-content gate (generic checks, modes, digests)"
+run = "./mise-scripts/no-local-values-test.sh"
 
 [tasks."lint:secrets"]
 description = "betterleaks — scan TRACKED content for secrets (not untracked local configs)"

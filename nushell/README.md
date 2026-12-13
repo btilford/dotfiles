@@ -15,7 +15,7 @@ Stow package. `stow --no-folding nushell` from `~/dotfiles`.
 
 `env.nu` regenerates `mise.nu`, `carapace.nu` and `.zoxide.nu` on **every shell
 start**, with the generating host's absolute paths baked in — `mise.nu` carried
-`/Users/btilford` on macOS while Arch rewrote it to `/usr/bin/mise`, and it
+`/Users/<name>` on macOS while Arch rewrote it to `/usr/bin/mise`, and it
 ping-ponged between machines forever.
 
 `local.nu` is untracked so a secret written there cannot be committed. `env.nu`
