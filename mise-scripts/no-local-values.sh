@@ -714,11 +714,18 @@ check_digests() {
   [ -r "$digests_file" ] || return 0
   want=$(grep -oE '^[0-9a-f]{64}' "$digests_file")
   [ -n "$want" ] || return 0
+  if [ -z "$sha256_bin" ]; then
+    echo "  ✗ $digests_file exists but no sha256sum or shasum is installed" >&2
+    status=1
+    return 0
+  fi
   dtmp=$(mktemp -d) || return 0
   printf '%s\n' "$content" | sed -E 's/^([^:]*):[0-9]+:/\1 /' | tr 'A-Z' 'a-z' |
     grep -oE '[a-z0-9]{4,}' | sort -u > "$dtmp/tokens"
   # One file per token, hashed in one batch: a process per token is minutes on a big tree.
-  (cd "$dtmp" && split -l 1 -a 7 tokens p_ && rm tokens && find . -name 'p_*' | xargs "$sha256_bin" 2> /dev/null) > "$dtmp/sums"
+  # $sha256_bin stays unquoted: "shasum -a 256" must split into a program and its flags.
+  # shellcheck disable=SC2086,SC2038 # p_* names are safe for plain xargs
+  (cd "$dtmp" && split -l 1 -a 7 tokens p_ && rm tokens && find . -name 'p_*' | xargs $sha256_bin 2> /dev/null) > "$dtmp/sums"
   bad=$(grep -F "$want" "$dtmp/sums" | sed -E 's/^[0-9a-f]+ +\.\///')
   hits=''
   for f in $bad; do
