@@ -19,9 +19,16 @@ rex config check
 rex config reload      # on the server machine; refused over a remote connection
 ```
 
-The Arch package comes from the vendor pacman repo. Add it to `/etc/pacman.conf`
-(or `/etc/pacman.d/rex.conf`) with the steps in the Rex Linux install docs, and
-then `metapac sync`.
+The Arch package comes from the vendor pacman repository. On each Arch machine,
+from a terminal that can prompt for the sudo password, run:
+
+```bash
+mise run setup:rex        # repo + signing key + rex; REX_CHANNEL=preview to switch
+rex server install        # enable this machine's Rex server at boot
+```
+
+Do this before `mise run metapac -- sync`. Without the repository, metapac
+rejects `rex` as an invalid package and stops the whole sync.
 
 Machine-local additions go in `~/.config/rex/init.local.lua`. It is untracked,
 loads last, and is matched by the reserved `*.local.*` ignore names.
