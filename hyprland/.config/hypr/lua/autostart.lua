@@ -113,8 +113,9 @@ hl.on("hyprland.start", function()
   hl.exec_cmd("kwalletd6")
   -- kded6 is here for the tray, KWallet and network/bluetooth services, NOT for its
   -- gtkconfig module. That module rewrites ~/.gtkrc-2.0 and xsettingsd.conf from
-  -- Plasma's settings at every startup: it replaced base/'s stow links with real
-  -- files carrying an empty GTK theme and Gdk/WindowScalingFactor 2, which made
+  -- Plasma's settings at every startup (a Plasma login still does, which is why
+  -- base/ no longer tracks either file): it once wrote an empty GTK theme and
+  -- Gdk/WindowScalingFactor 2 into them, which made
   -- XWayland GTK apps draw at double size on top of Hyprland's own 1.5 scaling.
   -- It also sets org.gnome.desktop.interface scaling-factor 2 and gtk-xft-dpi in
   -- ~/.config/gtk-{3,4}.0/settings.ini. Disable it in the same shell, before kded6

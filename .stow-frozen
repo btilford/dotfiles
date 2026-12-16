@@ -34,12 +34,12 @@ hyprland/.config/hypr/themes/colors-hyprland.conf
 hyprland/.config/hypr/wallust/wallust-hyprland.conf
 hyprland/.config/hypr/wallpaper_effects/.wallpaper_current
 
-# qt6ct and the theme daemon rewrite these: window geometry, DPI, cursor size.
-# The committed copies carry the intended theme (Breeze-Dark); the live ones had
+# qt6ct rewrites this through the symlink: window geometry, DPI, cursor size.
+# The committed copy carries the intended theme (Breeze-Dark); the live one had
 # been rewritten to an EMPTY theme name, so here the repo is the good copy.
+# (.gtkrc-2.0 and xsettingsd.conf moved to the excluded tier: their writer
+# replaces the file instead of writing through the link.)
 base/.config/qt6ct/qt6ct.conf
-base/.config/xsettingsd/xsettingsd.conf
-base/.gtkrc-2.0
 
 # gh-dash rewrites its own config on exit and drops what it does not recognise —
 # it had already eaten the `R` -> tuicr keybinding and `diff: diffnav`.

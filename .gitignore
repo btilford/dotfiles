@@ -94,4 +94,10 @@ fish/.config/fish/completions/wt.fish
 # tip does NOT remove the one historical blob, which is benign: an empty
 # terminator skeleton, no credentials.
 terminator/.config/terminator/config.bak
+
+# KDE's kded gtkconfig module replaces these at Plasma login instead of writing
+# through the stow symlink, and their values are per display. Excluded tier;
+# see base/README.md.
+base/.gtkrc-2.0
+base/.config/xsettingsd/xsettingsd.conf
 __pycache__/
