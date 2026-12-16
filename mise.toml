@@ -197,6 +197,13 @@ description = "Install greetd + ReGreet (Hyprland greeter) into /etc/greetd (per
 # after editing it or monitors.local.lua. Keeps SDDM unless passed -- --enable.
 run = "./mise-scripts/setup-greeter.sh"
 
+[tasks."setup:rex"]
+description = "Add the Rex vendor pacman repo and install rex (Arch, per machine, sudo)"
+# Run BEFORE `mise run metapac -- sync` on an Arch machine: desktop-arch.toml
+# declares rex, and without this repo metapac rejects it and aborts the sync.
+# Pins the signing key's fingerprint. REX_CHANNEL=stable|preview|snapshot.
+run = "./mise-scripts/setup-rex.sh"
+
 [tasks."setup:power"]
 description = "Keep laptops awake on AC, sleep on battery: logind drop-in (Linux) or pmset -c (macOS); sudo"
 # power/ is not a stow package (stow only targets $HOME), so it is copied into /etc.

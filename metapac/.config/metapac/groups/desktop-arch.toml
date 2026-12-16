@@ -515,7 +515,7 @@ arch = { packages = [
   "restic",
   "resvg",
   # rex (superlogical): multiplexer SERVER only on Linux. Needs the vendor
-  # pacman repo in /etc/pacman.conf first; see rex/README.md.
+  # pacman repo first (`mise run setup:rex`), or this entry aborts every sync.
   "rex",
   "ripgrep",
   "ristretto",
