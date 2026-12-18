@@ -1,0 +1,207 @@
+#!/usr/bin/env bash
+# Point every personal machine at an atuin sync server + atuin-ai server, and
+# install the standalone atuin-ai client where it is missing.
+#
+#   atuin-rollout                        list machines, ask: all / select / no
+#   atuin-rollout host-a host-b          just these (still asks once)
+#   atuin-rollout --all --yes            everything, no prompt
+#   atuin-rollout --dry-run              report what would change; change nothing
+#   atuin-rollout --no-install           skip building atuin-ai
+#   atuin-rollout --sync URL --ai URL    set these instead of this shell's values
+#
+# Uses the same machine list as dotfiles-sync (~/.config/dotfiles/machines).
+# Run dotfiles-sync first so each machine has the new shell drop-ins.
+#
+# The URLs default to this shell's ATUIN_SYNC_ADDRESS / ATUIN_AI__ENDPOINT, so
+# the usual flow is: edit this machine's 99-local, open a new shell, run this.
+# No address is written into this file on purpose: the repo is public.
+#
+# Per machine it rewrites ATUIN_SYNC_ADDRESS, ATUIN_AI__ENABLED and
+# ATUIN_AI__ENDPOINT in the fish, bash and zsh 99-local drop-ins (where those
+# keys live, see the comment at the top of each), keeping a dated backup, and
+# appends them when absent. ATUIN_AI__API_TOKEN is a credential and is never
+# touched here; it comes from Infisical via dotfiles-secrets.
+#
+# atuin-ai has no release binaries, so --install builds it with cargo (the same
+# crate metapac's core group declares). It needs Rust 1.95+; an older toolchain
+# is reported, not upgraded.
+
+set -uo pipefail
+
+machines_file="${DOTFILES_MACHINES:-${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/machines}"
+all=0 yes=0 dry=0 install=1
+sync_url="${ATUIN_SYNC_ADDRESS:-}" ai_url="${ATUIN_AI__ENDPOINT:-}"
+wanted=()
+
+usage() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; }
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -a | --all) all=1 ;;
+    -y | --yes) yes=1 ;;
+    -n | --dry-run) dry=1 ;;
+    --no-install) install=0 ;;
+    --sync) sync_url=${2:-} && shift ;;
+    --ai) ai_url=${2:-} && shift ;;
+    -h | --help) usage && exit 0 ;;
+    -*) echo "unknown option: $1" >&2 && exit 2 ;;
+    *) wanted+=("$1") ;;
+  esac
+  shift
+done
+
+url_ok() { case "$1" in http://?* | https://?*) return 0 ;; *) return 1 ;; esac }
+if ! url_ok "$sync_url" || ! url_ok "$ai_url"; then
+  echo "need --sync URL and --ai URL (or ATUIN_SYNC_ADDRESS / ATUIN_AI__ENDPOINT set here)" >&2
+  exit 2
+fi
+# They are written into shell files that every new shell sources: allow URL
+# characters only, so a typo cannot become shell syntax.
+case "$sync_url$ai_url" in *[!A-Za-z0-9.:/_\[\]-]*)
+  echo "URLs may contain only letters, digits and . : / _ - [ ]" >&2
+  exit 2
+  ;;
+esac
+
+[ -r "$machines_file" ] || { echo "no machine list at $machines_file" >&2 && exit 1; }
+names=() dests=()
+while read -r name dest _; do
+  case "$name" in '' | '#'*) continue ;; esac
+  names+=("$name") dests+=("${dest:-$name}")
+done < "$machines_file"
+here=$(hostname -s 2> /dev/null || hostname)
+
+selected=()
+if [ "${#wanted[@]}" -gt 0 ]; then
+  for w in "${wanted[@]}"; do
+    found=""
+    for i in "${!names[@]}"; do [ "${names[$i]}" = "$w" ] && found=$i; done
+    [ -n "$found" ] || { echo "unknown machine: $w" >&2 && exit 2; }
+    selected+=("$found")
+  done
+else
+  selected=("${!names[@]}")
+fi
+
+echo "sync server: $sync_url"
+echo "ai server:   $ai_url"
+echo "install atuin-ai: $([ "$install" -eq 1 ] && echo yes || echo no)"
+echo "machines:"
+for i in "${selected[@]}"; do printf '  %s\n' "${names[$i]}"; done
+
+if [ "$yes" -eq 0 ] && [ "$dry" -eq 0 ]; then
+  if [ "$all" -eq 0 ] && [ "${#wanted[@]}" -eq 0 ]; then
+    printf 'proceed with all of these? [y/N] ' > /dev/tty
+  else
+    printf 'proceed? [y/N] ' > /dev/tty
+  fi
+  IFS= read -r reply < /dev/tty || reply=""
+  case "$reply" in y | Y | yes) ;; *) echo "nothing changed" && exit 0 ;; esac
+fi
+
+# ---- per-machine step (sent over ssh stdin) ----------------------------------
+read -r -d '' remote_script << 'REMOTE'
+set -uo pipefail
+dry=$1 install=$2 sync_url=$3 ai_url=$4
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.local/share/mise/shims:/opt/homebrew/bin:/usr/local/bin:$PATH"
+stamp=$(date +%Y%m%d%H%M%S)
+problems=0
+
+# rewrite FILE STYLE: replace existing assignments, append the missing ones.
+rewrite() {
+  local f=$1 style=$2 k v tmp
+  if [ ! -e "$f" ]; then
+    if [ "$dry" = 1 ]; then echo "  would create $f"; return; fi
+    mkdir -p "$(dirname "$f")" && (umask 077 && : > "$f")
+  fi
+  tmp=$(mktemp) || return 1
+  cp "$f" "$tmp"
+  for k in ATUIN_SYNC_ADDRESS ATUIN_AI__ENABLED ATUIN_AI__ENDPOINT; do
+    case $k in
+      ATUIN_SYNC_ADDRESS) v=$sync_url ;;
+      ATUIN_AI__ENABLED) v=true ;;
+      ATUIN_AI__ENDPOINT) v=$ai_url ;;
+    esac
+    local line
+    if [ "$style" = fish ]; then line="set -gx $k $v"; else line="export $k=$v"; fi
+    if grep -Eq "^[[:space:]]*(set -gx $k[[:space:]]|export $k=)" "$tmp"; then
+      awk -v k="$k" -v line="$line" '
+        $0 ~ "^[[:space:]]*(set -gx " k "[[:space:]]|export " k "=)" { print line; next }
+        { print }' "$tmp" > "$tmp.n" && mv "$tmp.n" "$tmp"
+    else
+      printf '%s\n' "$line" >> "$tmp"
+    fi
+  done
+  if cmp -s "$f" "$tmp"; then
+    echo "  = $f"
+  elif [ "$dry" = 1 ]; then
+    echo "  would update $f"
+  else
+    cp "$f" "$f.bak-atuin-$stamp" && cat "$tmp" > "$f" && echo "  ✓ updated $f (backup .bak-atuin-$stamp)"
+  fi
+  rm -f "$tmp"
+}
+
+cfg=${XDG_CONFIG_HOME:-$HOME/.config}
+rewrite "$cfg/fish/conf.d/99-local.fish" fish
+rewrite "$cfg/bashrc/99-local" sh
+rewrite "$cfg/zshrc/99-local" sh
+
+if command -v atuin-ai > /dev/null 2>&1; then
+  echo "  = atuin-ai installed"
+elif [ "$install" != 1 ]; then
+  echo "  ! atuin-ai missing (--no-install given)"
+elif ! command -v cargo > /dev/null 2>&1; then
+  echo "  ✗ atuin-ai missing and no cargo here"; problems=1
+else
+  rv=$(rustc --version 2> /dev/null | awk '{print $2}')
+  major=${rv%%.*} rest=${rv#*.} minor=${rest%%.*}
+  if [ "${major:-0}" -lt 1 ] || { [ "${major:-0}" -eq 1 ] && [ "${minor:-0}" -lt 95 ]; }; then
+    echo "  ✗ rust ${rv:-unknown} < 1.95: run 'mise run setup:rust' there"; problems=1
+  elif [ "$dry" = 1 ]; then
+    echo "  would build atuin-ai with cargo"
+  else
+    echo "  building atuin-ai (a few minutes)…"
+    if cargo install --locked --git https://github.com/atuinsh/atuin-ai atuin-ai > /tmp/atuin-ai-build.log 2>&1; then
+      echo "  ✓ atuin-ai installed"
+    else
+      echo "  ✗ atuin-ai build failed: see /tmp/atuin-ai-build.log there"; problems=1
+    fi
+  fi
+fi
+
+if [ "$dry" != 1 ] && command -v atuin > /dev/null 2>&1; then
+  if ATUIN_SYNC_ADDRESS=$sync_url atuin sync > /dev/null 2>&1; then
+    echo "  ✓ atuin sync against the new server"
+  else
+    echo "  ✗ atuin sync failed (not logged in, or server unreachable)"; problems=1
+  fi
+fi
+[ "$problems" -eq 0 ]
+REMOTE
+
+ok=() bad=()
+for i in "${selected[@]}"; do
+  name=${names[$i]} dest=${dests[$i]}
+  echo
+  args=("$dry" "$install" "$sync_url" "$ai_url")
+  if [ "$name" = "$here" ] || [ "$dest" = local ]; then
+    echo "== $name (local)"
+    printf '%s\n' "$remote_script" | bash -s -- "${args[@]}"
+    rc=$?
+  else
+    echo "== $name ($dest)"
+    printf '%s\n' "$remote_script" |
+      ssh -o BatchMode=yes -o ConnectTimeout=10 "$dest" bash -s -- "${args[@]}"
+    rc=$?
+    [ "$rc" -eq 255 ] && echo "  ✗ ssh to $dest failed (offline, or no key)"
+  fi
+  if [ "$rc" -eq 0 ]; then ok+=("$name"); else bad+=("$name"); fi
+done
+
+echo
+[ "$dry" -eq 1 ] && echo "(dry run — nothing was changed)"
+echo "clean: ${ok[*]:-none}"
+echo "needs attention: ${bad[*]:-none}"
+echo "open a new shell on each machine to pick the values up."
+[ "${#bad[@]}" -eq 0 ]
