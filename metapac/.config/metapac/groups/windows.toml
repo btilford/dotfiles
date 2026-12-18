@@ -49,6 +49,7 @@ winget = { packages = [
   "Anthropic.Claude",
   "BillStewart.SyncthingWindowsSetup",
   "Element.Element",
+  "FreeCAD.FreeCAD",
   "Obsidian.Obsidian",
   "Ollama.Ollama",
   "Podman.CLI",
