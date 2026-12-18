@@ -1,6 +1,6 @@
-# atuin-ai-server — the translator between the atuin client and a plain LLM.
+# atuin-ai-server — the translator between the atuin-ai client and a plain LLM.
 #
-# The atuin CLI speaks the Atuin AI protocol, not OpenAI, so it cannot be
+# The atuin-ai client speaks the Atuin AI protocol, not OpenAI, so it cannot be
 # pointed at Ollama directly. This server is the supported way to close that
 # gap: it runs the same engine as the hosted Atuin AI, with stateless defaults —
 # no accounts, no database, no usage limits, no recording.
@@ -23,7 +23,7 @@ port = 8080
 
 default_model = "chat"
 
-# The alias is what the atuin client asks for (ATUIN_AI__MODEL), so consumers
+# The alias is what the atuin-ai client asks for (ATUIN_AI__MODEL), so consumers
 # never name a concrete model — same indirection as the role/* aliases in
 # commands/.local/bin/ollama-role-aliases, which is what `model` resolves to.
 #

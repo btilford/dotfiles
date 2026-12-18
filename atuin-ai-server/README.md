@@ -5,8 +5,8 @@ Upstream: [atuinsh/atuin-ai-server](https://github.com/atuinsh/atuin-ai-server).
 
 ## Why this package exists at all
 
-The atuin client speaks the **Atuin AI protocol**, not OpenAI. It cannot be
-pointed at Ollama directly, so `ai.endpoint` in the atuin config is this server,
+The atuin-ai client speaks the **Atuin AI protocol**, not OpenAI. It cannot be
+pointed at Ollama directly, so its endpoint (`ATUIN_AI__ENDPOINT`) is this server,
 not the model. This server is the translator, and it is the supported one: it
 runs the same engine as the hosted Atuin AI, composed with stateless defaults —
 no accounts, no database, no usage limits, no recording.
@@ -14,7 +14,7 @@ no accounts, no database, no usage limits, no recording.
 The chain is:
 
 ```text
-atuin ai / how  ->  atuin-ai-server  ->  Ollama        ->  role/chat
+atuin-ai / how  ->  atuin-ai-server  ->  Ollama        ->  role/chat
                     127.0.0.1:8080       127.0.0.1:11434
 ```
 
@@ -54,7 +54,7 @@ address.
 
 ## Aliases, not model names
 
-`[[models]]` maps an alias to a model, and the atuin client asks for the alias
+`[[models]]` maps an alias to a model, and the atuin-ai client asks for the alias
 (`ATUIN_AI__MODEL=chat`). What the alias resolves to is `role/chat`, which is
 itself an Ollama alias — see `commands/.local/bin/ollama-role-aliases`. So there
 are two layers of indirection and no consumer names a concrete model. Changing

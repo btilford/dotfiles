@@ -17,12 +17,20 @@
 mise = { packages = [{ name = "java", options = { version = "temurin-25" } }] }
 
 cargo = { packages = [
-  { name = "just", options = { version = "1.46.0", features = [] } },
+  { name = "just", options = { version = "1.46.0", features = [
+  ] } },
   # Owns the `workmux` stow package (config + shell completions). Cargo rather
   # than arch/bun: it is published only to crates.io, with no AUR or npm entry.
   "workmux",
   "tuicr",
   "plannotator-tui",
+  # The `?` / `how` AI agent. atuin 18.27 dropped it from the core binary; this
+  # is the standalone client, from git because it is on no registry yet (the
+  # crate lives in the repo's client/ dir; cargo finds it by name). In core, not
+  # a personal overlay: a work machine may run it against its own loopback
+  # atuin-ai-server, and the shell drop-ins refuse a remote endpoint there.
+  # Needs Rust 1.95+ — `mise run setup:rust` first.
+  { name = "atuin-ai", options = { git = "https://github.com/atuinsh/atuin-ai", locked = true } },
 ] }
 
 # Global JS CLIs go through bun, not npm — one owner, same as uv owns Python.
