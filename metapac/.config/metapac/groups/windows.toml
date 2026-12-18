@@ -48,6 +48,7 @@ winget = { packages = [
   "7zip.7zip",
   "Anthropic.Claude",
   "BillStewart.SyncthingWindowsSetup",
+  "BlenderFoundation.Blender",
   "Element.Element",
   "FreeCAD.FreeCAD",
   "Obsidian.Obsidian",
