@@ -838,6 +838,9 @@ condition forever. Linux is the only platform that can afford to fail on 69.
 
 - **Cross-platform**: `atuin`, `atuin-ai-server`, `bash`, `fish`, `zsh`, `nvim`, `tmux`, `git`, `starship`, `yazi`, `lazygit`, `helix`, `metapac`, `workmux`, `tuicr`, `continue`, `ghostty`, `gh`, `gh-dash`, `rex`, `lig`
 - **macOS-only**: `aerc`, `macos`
+- **Not stow packages, copied with sudo**: `greeter` (Arch, `setup:greeter`),
+  `kanata` (macOS, `setup:kanata`: root daemons read only root-owned config in
+  `/etc/kanata`; see `kanata/README.md`)
 - **Linux-only**: `hyprland`, `rofi`, `konsole`, `kmonad`, `brave-linux`, `xdg`
 - **Shared base**: `base`
 - **Dormant**: `terminator`, `wezterm`, `yakuake`, `zellij`. Kept for the config,

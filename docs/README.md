@@ -4,7 +4,7 @@
 
 Also here, and not an image:
 [`vibe-key.md`](vibe-key.md) — the Ulanzi AU05 Vibe Key: gestures, device
-findings, Linux (kmonad) and macOS (Karabiner) setup.
+findings, Linux (kmonad) and macOS (kanata) setup.
 
 ```text
 docs/images/quickshell-bar.png            top bar (cropped)

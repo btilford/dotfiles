@@ -1,0 +1,57 @@
+#| ---------------------------------------------------------------------------
+
+  Ulanzi AU05 "Vibe Key" on macOS — the kanata port of
+  kmonad/.config/kmonad/au05.kbd (Linux). Same gestures, same timings; see
+  docs/vibe-key.md for the device findings.
+
+    device key        control          tap        double     hold
+    lalt (Option)     voice (mic)      Enter      Shift+Tab  F13 = Hex push-to-talk
+    kprt (kp Enter)   select           Space      Tab        Cmd
+    esc               negative         Esc        q          Ctrl + nav layer
+    spc               knob press       j          k          -
+    down / up         knob cw / ccw    Down       Up         -
+
+  NAV LAYER, negative only: hold it and voice tap / double = Ctrl+l / Ctrl+h,
+  knob press / double = Ctrl+j / Ctrl+k (tmux panes, vim-tmux-navigator).
+
+  Select is a PLAIN Cmd, with no nav layer: on Linux it is Super + nav (Hyprland
+  focus), but Cmd+H hides the app and Cmd+L focuses the address bar on macOS.
+
+  Run by the dev.kanata.au05 LaunchDaemon (mise run setup:kanata), which copies
+  this file to /etc/kanata — edit it here, then re-run the task.
+
+  --------------------------------------------------------------------------- |#
+
+(defcfg
+  ;; Grab only the AU05. The built-in keyboard has its own process (macbook.kbd);
+  ;; both send esc / spc / arrows, so one config could not tell them apart.
+  macos-dev-names-include ("AU05")
+  ;; The 2.4 GHz dongle drops off the bus and may be unplugged for hours: wait
+  ;; for it instead of exiting (the Linux unit's `until` loop, built in).
+  macos-continue-if-no-devs-found yes
+  ;; All six keys are in defsrc; there is nothing unmapped to process.
+  process-unmapped-keys no
+)
+
+(defsrc
+  lalt kprt esc  spc  down up
+)
+
+;; tap-repress-timeout 0 everywhere: a quick second tap must reach tap-dance as
+;; a double, not re-press the tap action for key repeat.
+(defalias
+  voice (tap-hold 0 180 (tap-dance 200 (ret S-tab)) f13)
+  sel   (tap-hold-release 0 200 (tap-dance 200 (spc tab)) lmet)
+  neg   (tap-hold-release 0 200 (tap-dance 200 (esc q)) (multi lctl (layer-while-held nav)))
+  knob  (tap-dance 200 (j k))
+  dir   (tap-dance 200 (l h))
+)
+
+(deflayer base
+  @voice @sel @neg @knob down up
+)
+
+;; Ctrl is already held by @neg, so plain letters become Ctrl+l etc.
+(deflayer nav
+  @dir   _    _    @knob _    _
+)

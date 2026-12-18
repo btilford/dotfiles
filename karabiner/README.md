@@ -1,5 +1,10 @@
 # karabiner — Ulanzi AU05 Vibe Key gestures (macOS)
 
+> **Superseded (2026-12-17) by [`kanata/`](../kanata/README.md).** Karabiner-Elements
+> is no longer declared in metapac. It bundles a different VirtualHIDDevice driver
+> version than kanata, so the two cannot share a machine. This package is kept only
+> until kanata is verified on hardware.
+
 Overview, device findings and the Linux side: [`docs/vibe-key.md`](../docs/vibe-key.md).
 
 The macOS counterpart of `kmonad/.config/kmonad/au05.kbd`. Same gestures, done by
