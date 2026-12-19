@@ -26,6 +26,8 @@ brew = { repos = [
   # "nikitabobko/tap/aerospace" form installed, but never matched what metapac
   # reads back, so `metapac clean` would have uninstalled it.
   "aerospace",
+  # Hex, on-device dictation (push-to-talk on F13; AU05 voice key holds it).
+  "anomaly-hex",
   "ast-grep",
   "atuin",
   "bat",
@@ -109,7 +111,11 @@ brew = { repos = [
   "joplin",
   "joplin-cli",
   "jq",
-  "karabiner-elements",
+  # Keyboard remapper for the built-in keyboard and the AU05 Vibe Key. Runs as
+  # root LaunchDaemons with a version-locked driver: `mise run setup:kanata`,
+  # never `brew services` (see kanata/README.md). Replaced Karabiner-Elements,
+  # whose bundled driver is a different IPC version and cannot coexist.
+  "kanata",
   "kotlin-lsp",
   "lazydocker",
   "lazygit",

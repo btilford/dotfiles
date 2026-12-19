@@ -204,6 +204,12 @@ description = "Add the Rex vendor pacman repo and install rex (Arch, per machine
 # Pins the signing key's fingerprint. REX_CHANNEL=stable|preview|snapshot.
 run = "./mise-scripts/setup-rex.sh"
 
+[tasks."setup:kanata"]
+description = "macOS: kanata on the built-in keyboard + AU05 Vibe Key, with its pinned VirtualHIDDevice driver (sudo)"
+# kanata/ is not a stow package: kanata runs as root, so configs are copied into
+# /etc/kanata. Re-run after editing anything under kanata/.
+run = "./mise-scripts/setup-kanata.sh"
+
 [tasks."setup:power"]
 description = "Keep laptops awake on AC, sleep on battery: logind drop-in (Linux) or pmset -c (macOS); sudo"
 # power/ is not a stow package (stow only targets $HOME), so it is copied into /etc.

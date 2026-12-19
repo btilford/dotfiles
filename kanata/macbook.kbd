@@ -1,0 +1,117 @@
+#| ---------------------------------------------------------------------------
+
+  MacBook built-in keyboard (ANSI) — the macOS counterpart of
+  kmonad/.config/kmonad/linux-shared.kbd, which mirrors config/base.keymap in
+  the zmk-config repo. Same home-row mods, same motion layer.
+
+  Run by the dev.kanata.macbook LaunchDaemon (mise run setup:kanata), which
+  copies this file to /etc/kanata — edit it here, then re-run the task.
+
+  DIFFERENCES FROM linux-shared.kbd, and why:
+
+  * Thumb row: this Mac's own modifier swap, not linux-shared's thumb Shifts.
+    System Settings swapped Option and Command on the built-in keyboard, and
+    AeroSpace (macos/.aerospace.toml) is written against that: its `alt` is
+    SUPER, pressed with the key beside space. kanata types through the
+    Karabiner virtual keyboard, which that per-device setting does not cover,
+    so the swap is redone here. Shift stays on the Shift keys.
+
+        fn  ctrl  opt  cmd  [ space ]  cmd  opt       physical
+        fn  ctrl  CMD  OPT  [ space ]  OPT  CMD       here (OPT = SUPER)
+
+  * Home row. Unchanged from linux-shared: met (Cmd) on a / ;, alt (Option
+    = SUPER) on d / k. Only the thumb row carries the swap.
+  * Top row. Grabbing the keyboard bypasses Apple's fn translation, so kanata
+    sees F1..F12. The base layer puts the media keys back; hold fn for real
+    F-keys (the scheme in apple.kbd). fn itself is still emitted, so the
+    Globe key keeps working.
+  * Escape hatch. A MacBook has no Scroll Lock, so passthru is fn+Esc (and
+    fn+Esc again to come back). kanata's own emergency exit — hold Left Ctrl,
+    Space and Esc together — quits the process outright, and the LaunchDaemon
+    does not restart a clean exit.
+
+  --------------------------------------------------------------------------- |#
+
+(defcfg
+  ;; The exact IOKit product name. Excludes the AU05 (au05.kbd) and any
+  ;; external board, which brings its own firmware layout.
+  macos-dev-names-include ("Apple Internal Keyboard / Trackpad")
+  ;; Keys outside defsrc still take part in tap-hold decisions, so a roll onto
+  ;; an unmapped key resolves a home-row mod the same as a mapped one.
+  process-unmapped-keys yes
+)
+
+(defsrc
+  esc  f1   f2   f3   f4   f5   f6   f7   f8   f9   f10  f11  f12
+  grv  1    2    3    4    5    6    7    8    9    0    -    =    bspc
+  tab  q    w    e    r    t    y    u    i    o    p    [    ]    \
+  caps a    s    d    f    g    h    j    k    l    ;    '    ret
+  lsft z    x    c    v    b    n    m    ,    .    /    rsft
+  fn   lctl lalt lmet           spc            rmet ralt left up   down rght
+)
+
+;; The first deflayer is what kanata starts in; `base` must stay first.
+(deflayer base
+  esc  brdn brup mctl sls  dtn  dnd  prev pp   next mute vold volu
+  grv  1    2    3    4    5    6    7    8    9    0    -    =    bspc
+  tab  q    w    e    r    t    y    u    i    o    p    [    ]    \
+  esc  @a   @s   @d   @f   g    h    j    @k   @l   @scln '    ret
+  lsft z    x    c    v    b    n    m    ,    .    /    rsft
+  @fn  lctl lmet lalt           spc            ralt rmet left up   down rght
+)
+
+(defalias
+  ;; Home-row mods, minus Shift — see linux-shared.kbd for the reasoning.
+  ;; Same keycodes as linux-shared: met on a / ;, alt on d / k. On this Mac
+  ;; that is Cmd on the pinkies and Option (= SUPER) on the middle fingers.
+  ;; tap-hold-release is kmonad's tap-hold-next-release: hold wins as soon as
+  ;; another key is pressed AND released inside the window.
+  a    (tap-hold-release 200 200 a lmet)
+  s    (tap-hold-release 200 200 s lctl)
+  d    (tap-hold-release 200 200 d lalt)
+  f    (tap-hold-release 200 200 f (layer-while-held motion))
+  k    (tap-hold-release 200 200 k ralt)
+  l    (tap-hold-release 200 200 l rctl)
+  scln (tap-hold-release 200 200 ; rmet)
+
+  ;; Hold fn: F-keys plus the passthru toggle. `multi` keeps fn itself down.
+  fn   (multi fn (layer-while-held function))
+  fnp  (multi fn (layer-while-held passthru-fn))
+  off  (layer-switch passthru)
+  on   (layer-switch base)
+)
+
+(deflayer function
+  @off f1   f2   f3   f4   f5   f6   f7   f8   f9   f10  f11  f12
+  _    _    _    _    _    _    _    _    _    _    _    _    _    _
+  _    _    _    _    _    _    _    _    _    _    _    _    _    _
+  _    _    _    _    _    _    _    _    _    _    _    _    _
+  _    _    _    _    _    _    _    _    _    _    _    _
+  _    _    _    _              _              _    _    _    _    _    _
+)
+
+(deflayer motion
+  _    _    _    _    _    _    _    _    _    _    _    _    _
+  _    _    _    _    _    _    _    _    _    _    _    _    _    _
+  _    _    _    _    _    _    home pgdn pgup _    _    _    _    _
+  _    _    _    _    _    _    left down up   rght end  _    _
+  _    _    _    _    _    _    _    _    _    _    _    _
+  _    _    _    _              _              _    _    _    _    _    _
+)
+
+;; A stock MacBook keyboard while kanata keeps running: every key emits its
+;; defsrc self. Not `_` — on a layer-switched base, transparent would reach for
+;; a layer underneath. Only fn differs: it opens the layer that switches back.
+(deflayermap (passthru)
+  fn  @fnp
+  _   use-defsrc
+)
+
+(deflayer passthru-fn
+  @on  f1   f2   f3   f4   f5   f6   f7   f8   f9   f10  f11  f12
+  _    _    _    _    _    _    _    _    _    _    _    _    _    _
+  _    _    _    _    _    _    _    _    _    _    _    _    _    _
+  _    _    _    _    _    _    _    _    _    _    _    _    _
+  _    _    _    _    _    _    _    _    _    _    _    _
+  _    _    _    _              _              _    _    _    _    _    _
+)
