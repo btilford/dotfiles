@@ -64,6 +64,7 @@ mise run setup:kanata                      # installs driver, stops to ask for a
 # System Settings > General > Login Items & Extensions > Driver Extensions: enable it
 mise run setup:kanata                      # again: configs + daemons
 # Privacy & Security > Input Monitoring AND > Accessibility: add the path it prints
+#   (macOS 27.3+: Accessibility is "System & App Protection Override")
 mise run setup:kanata                      # restart with the permissions in place
 ```
 
@@ -71,6 +72,13 @@ kanata needs **both** permissions. 1.12 checks Input Monitoring first and then
 Accessibility, so they fail one at a time. The `+` file picker hides `/opt`, so
 run `open -R "$(realpath "$(command -v kanata)")"` and drag the binary into each
 list instead.
+
+On **macOS 27.3** the Accessibility list moved to Privacy & Security > **System
+& App Protection Override**, which now spells out what that grant always
+allowed. Add kanata with **Override System Protections**. The per-app **Choose
+Apps** option does not fit a keyboard remapper, which has to type into every
+app. Hex (the Vibe Key's dictation app) needs the same full grant: 3.9 treats a
+per-app grant as not granted and never finishes onboarding.
 
 Both grants are per path, and the path is the versioned Cellar binary.
 **Redo both after every kanata upgrade.**
@@ -83,6 +91,14 @@ Both grants are per path, and the path is the versioned Cellar binary.
 - **fn + Esc** switches the built-in keyboard to `passthru`, a stock layout
   with kanata still running. Press fn + Esc again to switch back.
 - `sudo launchctl bootout system/dev.kanata.macbook` (or `.au05`).
+
+## AU05 does nothing?
+
+Check that the Vibe Key is awake before blaming kanata. Asleep, its USB dongle
+stays enumerated (`hidutil list` still shows `AU05`), so kanata keeps the grab
+and Hex keeps the microphone, but no keys arrive and the mic records silence.
+Press a button to wake it. Turning the knob in `cat -v` should print arrow
+escapes.
 
 ## macOS-specific choices in `macbook.kbd`
 

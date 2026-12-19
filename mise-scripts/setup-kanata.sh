@@ -183,6 +183,7 @@ cat << EOF
 If a log names a missing permission, kanata needs BOTH of these, for this path:
   System Settings > Privacy & Security > Input Monitoring
   System Settings > Privacy & Security > Accessibility
+    (macOS 27.3+: System & App Protection Override > Override System Protections)
     $bin
   Easiest: open -R '$bin'  and drag it into each list. Then: mise run setup:kanata
 Escape hatch: hold Left Ctrl + Space + Esc (built-in keyboard) to stop kanata.
