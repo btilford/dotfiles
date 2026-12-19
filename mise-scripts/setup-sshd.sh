@@ -89,7 +89,18 @@ fi
 
 # --- 2. sshd present? Installing is metapac's job, so only report. -----------
 # /usr/sbin is often off a user's PATH on Linux, so check it explicitly.
-sshd_bin=$(command -v sshd 2> /dev/null || true)
+#
+# macOS is pinned to Apple's binary and never looks at PATH: Remote Login
+# (com.openssh.sshd) always runs /usr/sbin/sshd against /etc/ssh/sshd_config.
+# metapac also installs Homebrew's openssh for its 10.x client, which puts
+# /opt/homebrew/sbin/sshd first on PATH — and that build reads
+# /opt/homebrew/etc/ssh/sshd_config, so a PATH lookup would have `-t`/`-T`
+# validate a config the running daemon never reads.
+if [ "$platform" = macos ]; then
+  sshd_bin=/usr/sbin/sshd
+else
+  sshd_bin=$(command -v sshd 2> /dev/null || true)
+fi
 if [ -z "$sshd_bin" ] && [ -x /usr/sbin/sshd ]; then sshd_bin=/usr/sbin/sshd; fi
 if [ -z "$sshd_bin" ]; then
   case $platform in

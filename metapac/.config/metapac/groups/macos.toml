@@ -147,6 +147,15 @@ brew = { repos = [
   # 2x decode and 3-5x prompt processing versus the GGUF path on this hardware.
   # The two tokens differ, so this cannot resolve to the wrong one by accident.
   "ollama-app",
+  # OpenSSH 10.x client, shadowing Apple's 9.9 (LibreSSL) on PATH. 10.0 made
+  # mlkem768x25519 the default KEX and 10.1 warns when a connection is not
+  # post-quantum — Apple's build ranks classical ecdh-sha2-nistp256 first and
+  # never warns. The PQ preference itself lives in ~/.ssh/config (private
+  # repo), so this is defence in depth, not the fix. Client only: the inbound
+  # sshd stays Apple's (setup:sshd), and Homebrew's sshd is never started.
+  # Apple-only `UseKeychain` / `ssh-add --apple-use-keychain` do not exist in
+  # this build — keys come from the 1Password agent, so nothing here uses them.
+  "openssh",
   "p7zip",
   "php",
   # GUI passphrase prompt for gpg commit signing. Without it the agent uses a
