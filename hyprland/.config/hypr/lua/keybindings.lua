@@ -1647,13 +1647,14 @@ end
 
 bind("SUPER + P", hl.dsp.submap("shot-cmd"), { description = "Screenshot submap [shot-cmd]" })
 hl.define_submap("shot-cmd", function()
-  -- lowercase annotate, SHIFT copy+save without an editor
+  -- Area is the most-used verb, so its plain key is the quick path: `a` copies+saves
+  -- with no editor, SHIFT+a annotates. Window and monitor keep lowercase = annotate.
   bind("a", function()
-    shot_run("area edit")
-  end, { description = "Area, annotate", group = "Area" })
-  bind("SHIFT + a", function()
     shot_run("area copy")
   end, { description = "Area to clipboard + file", hint = "Area", group = "Area" })
+  bind("SHIFT + a", function()
+    shot_run("area edit")
+  end, { description = "Area, annotate", hint = "Area, annotate", group = "Area" })
   bind("w", function()
     shot_run("active edit")
   end, { description = "Active window, annotate", hint = "Window, annotate", group = "Window" })

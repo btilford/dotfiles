@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Install or update the security-audit skill (github.com/cloudflare/security-audit-skill)
+# into every agent harness that should have it.
+#
+# The skill's README requires a resolved copy, not a symlink: plan-units.cjs
+# warns when the skill is linked, since a skill changing mid-audit mixes two
+# versions. So unlike the ~/.agents/skills symlink pattern, each harness gets
+# its own real copy, and this script keeps them in step.
+#
+# Usage: security-audit-skill-sync [--pull]
+#   --pull   git pull the source clone first
+set -euo pipefail
+
+SRC_REPO="${SECURITY_AUDIT_SKILL_REPO:-$HOME/src/security-audit-skill}"
+SRC="$SRC_REPO/skills/security-audit"
+TARGETS=(
+  "$HOME/.claude/skills"
+  "$HOME/.config/opencode/skills"
+  "$HOME/.pi/agent/skills"
+)
+
+if [[ ! -f "$SRC/SKILL.md" ]]; then
+  echo "error: no skill at $SRC (clone github.com/cloudflare/security-audit-skill to $SRC_REPO)" >&2
+  exit 1
+fi
+
+if [[ "${1:-}" == "--pull" ]]; then
+  git -C "$SRC_REPO" pull --ff-only
+fi
+
+rev=$(git -C "$SRC_REPO" log -1 --format='%h %cs')
+
+for dir in "${TARGETS[@]}"; do
+  if [[ ! -d "$dir" ]]; then
+    echo "skip  $dir (harness not installed)"
+    continue
+  fi
+  dest="$dir/security-audit"
+  rm -rf "${dest:?}"
+  cp -RL "$SRC" "$dest"
+  echo "ok    $dest ($rev)"
+done
