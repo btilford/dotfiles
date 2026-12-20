@@ -15,11 +15,15 @@
 #   - the mic is only switched when the name is in `hex devices`; otherwise Hex
 #     keeps its current mic and a notification says so;
 #   - the mic is never switched while Hex is recording or busy.
+#
+# One device can have a different name on each machine, so an alias lists every
+# known name, one per line, and the first one in `hex devices` wins. The AU05 is
+# "AU05, USB Audio" on the desktop and "AU05 Analog Stereo" on the laptop.
 set -u
 
-mic_name() {
+mic_names() {
   case "$1" in
-    au05) echo "AU05, USB Audio" ;;
+    au05) printf '%s\n' "AU05, USB Audio" "AU05 Analog Stereo" ;;
     razer) echo "Razer Kiyo Pro, USB Audio" ;;
     *) echo "$1" ;;
   esac
@@ -31,15 +35,24 @@ capture_state() {
 }
 
 select_mic() {
-  want=$(mic_name "$1")
   [ "$(capture_state)" = idle ] || return 0
-  [ "$(hex settings get microphone 2> /dev/null)" = "$want" ] && return 0
-  if hex devices 2> /dev/null | grep -qxF "$want"; then
-    hex settings set microphone "$want" > /dev/null
-  else
+  devices=$(hex devices 2> /dev/null)
+  want=
+  while IFS= read -r name; do
+    if printf '%s\n' "$devices" | grep -qxF "$name"; then
+      want=$name
+      break
+    fi
+  done << EOF
+$(mic_names "$1")
+EOF
+  if [ -z "$want" ]; then
     notify-send -a Hex -u low "Dictation mic not found" \
-      "$want is not connected; using $(hex settings get microphone 2> /dev/null)"
+      "$(mic_names "$1" | head -n 1) is not connected; using $(hex settings get microphone 2> /dev/null)"
+    return 0
   fi
+  [ "$(hex settings get microphone 2> /dev/null)" = "$want" ] && return 0
+  hex settings set microphone "$want" > /dev/null
 }
 
 usage() {

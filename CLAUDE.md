@@ -1090,6 +1090,7 @@ atuin hook install pi
 
 mise run setup:greeter                     # Arch: greetd + ReGreet into /etc (sudo); -- --enable switches from SDDM
 mise run setup:rex                         # Arch: Rex pacman repo + rex (sudo); BEFORE metapac sync, then `rex server install`
+mise run setup:rex-rune                    # Arch: Rex Rune repo + rex-rune-bin, the Linux Rex client (sudo); BEFORE metapac sync
 mise run setup:hyprland                    # Arch: hypr-log-cap.timer caps hyprland.log in the tmpfs
 mise run setup:power                       # laptops: stay awake on AC, sleep on battery (sudo; Linux + macOS)
 mise run setup:sshd                        # key-only inbound SSH, all OSes (sudo); authorize keys FIRST; -- --enable turns sshd on

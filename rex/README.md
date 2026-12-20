@@ -30,6 +30,23 @@ rex server install        # enable this machine's Rex server at boot
 Do this before `mise run metapac -- sync`. Without the repository, metapac
 rejects `rex` as an invalid package and stops the whole sync.
 
+### A client on Linux: Rex Rune
+
+[Rex Rune](https://github.com/shuv1337/rex-rune) (`rex-rune-bin`, MIT) is an
+unofficial native Linux client. Superlogical does not make it. It attaches to a
+local or remote Rex server and does not change the server. Version 0.23.0
+supports server API revisions 0 to 41.
+
+Its package comes from the author's own pacman repository. Add it the same way,
+before `mise run metapac -- sync`:
+
+```bash
+mise run setup:rex-rune   # repo + pinned signing key + rex-rune-bin
+```
+
+The repository section is `[rex-linux]`, the project's old name, because that
+is the name of the database file on the server.
+
 Machine-local additions go in `~/.config/rex/init.local.lua`. It is untracked,
 loads last, and is matched by the reserved `*.local.*` ignore names.
 

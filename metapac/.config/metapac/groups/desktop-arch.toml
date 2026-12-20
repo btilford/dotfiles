@@ -517,6 +517,9 @@ arch = { packages = [
   # rex (superlogical): multiplexer SERVER only on Linux. Needs the vendor
   # pacman repo first (`mise run setup:rex`), or this entry aborts every sync.
   "rex",
+  # rex-rune-bin: unofficial Linux CLIENT for the rex server above. Needs its
+  # own pacman repo first (`mise run setup:rex-rune`), or this entry aborts every sync.
+  "rex-rune-bin",
   "ripgrep",
   "ristretto",
   "rmpc",

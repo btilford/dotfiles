@@ -82,6 +82,7 @@ vim.o.cmdheight = 0
 require("vim._core.ui2").enable({
   msg = {
     targets = { [""] = "cmd" },
-    cmd = { height = 0.5 },
   },
 })
+-- nvim 0.13 moved msg.cmd.height into 'messagesopt' (maxheight, a percentage)
+-- and errors on the old key. 50 is the default, the old 0.5.
