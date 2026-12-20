@@ -34,9 +34,17 @@ if command -q atuin
     # Every atuin command then errors, including the init below. A live hazard,
     # not a theoretical one: the machine-local files in this repo are generated
     # with empty placeholders for anything not yet filled in.
+    #
+    # The standalone atuin-ai client reads the same ATUIN_AI__* names (its
+    # ai.toml keys, `__` between nested ones) and fails the same way on an empty
+    # endpoint, bool or duration: "relative URL without a base" for `endpoint`,
+    # "expected a boolean" for `yolo`. The second line is its keys; the rest are
+    # atuin 18.26's [ai] keys, which only a pre-18.27 atuin still parses.
     for _atuin_var in ATUIN_SYNC_ADDRESS ATUIN_AUTO_SYNC \
-        ATUIN_AI__ENABLED ATUIN_AI__ENDPOINT ATUIN_AI__ENDPOINT_PROTOCOL ATUIN_AI__MODEL \
-        ATUIN_AI__YOLO ATUIN_AI__SEND_CWD \
+        ATUIN_AI__ENDPOINT ATUIN_AI__API_TOKEN ATUIN_AI__MODEL ATUIN_AI__YOLO ATUIN_AI__TIPS \
+        ATUIN_AI__SESSION_CONTINUE_MINUTES ATUIN_AI__HISTORY_DB_PATH \
+        ATUIN_AI__OPENING__SEND_CWD ATUIN_AI__OPENING__SEND_LAST_COMMAND \
+        ATUIN_AI__ENABLED ATUIN_AI__ENDPOINT_PROTOCOL ATUIN_AI__SEND_CWD \
         ATUIN_AI__CAPABILITIES__ENABLE_HISTORY_SEARCH \
         ATUIN_AI__CAPABILITIES__ENABLE_HISTORY_OUTPUT \
         ATUIN_AI__CAPABILITIES__ENABLE_FILE_TOOLS \
@@ -72,12 +80,18 @@ if command -q atuin
     # machine, which sends nothing anywhere. What matters is where the prompt
     # goes, so test the endpoint, exactly as nvim's ai.lua does. A remote
     # endpoint is refused on a work profile; loopback is fine on any profile.
+    # The test itself is __atuin_ai_endpoint_allowed, shared with `how`.
+    #
+    # The token goes with a refused endpoint. It is the remote server's bearer
+    # credential, injected from Infisical through the secrets cache, and a work
+    # shell that cannot reach that server has no business carrying it.
     if test "$DOTFILES_PROFILE" != personal
         set -gx ATUIN_AUTO_SYNC false
         set -e ATUIN_SYNC_ADDRESS
-        if not string match -qr '^https?://(127\.0\.0\.1|localhost|\[::1\])(:|/|$)' -- "$ATUIN_AI__ENDPOINT"
+        if not __atuin_ai_endpoint_allowed
             set -e ATUIN_AI__ENABLED
             set -e ATUIN_AI__ENDPOINT
+            set -e ATUIN_AI__API_TOKEN
         end
     else if not set -q ATUIN_SYNC_ADDRESS
         # Personal, but no sync server configured yet. Force sync OFF rather
@@ -108,8 +122,22 @@ if command -q atuin
     # The `fzf --fish` one has no such switch, so atuin's init simply rebinds
     # over it. Ctrl+T (files) and Alt+C (cd) from that integration are untouched.
     #
-    # atuin binds Ctrl+R (search), Up (search, prefix-filtered) and `?` at an
-    # empty prompt (the AI assistant). Pass --disable-ctrl-r / --disable-up-arrow
-    # / --disable-ai to reclaim any of them.
+    # atuin binds Ctrl+R (search) and Up (search, prefix-filtered). Pass
+    # --disable-ctrl-r / --disable-up-arrow to reclaim either.
     atuin init fish | source
+
+    # `?` at an empty prompt is the AI agent, which atuin 18.27 moved out of the
+    # core binary into the standalone atuin-ai client (installed by metapac's
+    # cargo backend). It has to come AFTER `atuin init`: upstream builds on
+    # atuin's widgets, and on a pre-18.27 atuin, whose own init still binds `?`
+    # to the removed built-in agent, the later bind is the one that wins.
+    #
+    # No ai.toml: atuin-ai reads ATUIN_AI__ENDPOINT and ATUIN_AI__API_TOKEN from
+    # the environment, the same seam as everything above, so the endpoint stays
+    # in the untracked 99-local drop-in and the token in Infisical. The hook is
+    # bound only when the gate passes — with no endpoint in the environment
+    # atuin-ai would read one from ~/.atuin/ai.toml, which nothing here checks.
+    if command -q atuin-ai; and __atuin_ai_endpoint_allowed
+        atuin-ai init fish | source
+    end
 end

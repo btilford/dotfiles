@@ -5,7 +5,8 @@
 # number would leave Ctrl+R on fzf and the integration would look installed while
 # doing nothing. Still ahead of the reserved 99-local slot.
 #
-# `atuin init zsh` binds Ctrl+R, Up and `?` (the AI assistant). It needs zle, not
+# `atuin init zsh` binds Ctrl+R and Up; `?` (the AI agent) comes from
+# `atuin-ai init zsh`, below. Both need zle, not
 # compinit, so it is fine here — .zshrc sources these drop-ins before compinit
 # (which is why git-spice's completion had to move out of one).
 
@@ -22,9 +23,17 @@ if command -v atuin > /dev/null 2>&1; then
     # Every atuin command then errors, including the eval below. The
     # machine-local files in this repo are generated with empty placeholders, so
     # this is a live hazard, not a theoretical one.
+    #
+    # The standalone atuin-ai client reads the same ATUIN_AI__* names (its
+    # ai.toml keys, `__` between nested ones) and fails the same way on an empty
+    # endpoint, bool or duration: "relative URL without a base" for `endpoint`,
+    # "expected a boolean" for `yolo`. The second line is its keys; the rest are
+    # atuin 18.26's [ai] keys, which only a pre-18.27 atuin still parses.
     for _atuin_var in ATUIN_SYNC_ADDRESS ATUIN_AUTO_SYNC \
-        ATUIN_AI__ENABLED ATUIN_AI__ENDPOINT ATUIN_AI__ENDPOINT_PROTOCOL ATUIN_AI__MODEL \
-        ATUIN_AI__YOLO ATUIN_AI__SEND_CWD \
+        ATUIN_AI__ENDPOINT ATUIN_AI__API_TOKEN ATUIN_AI__MODEL ATUIN_AI__YOLO ATUIN_AI__TIPS \
+        ATUIN_AI__SESSION_CONTINUE_MINUTES ATUIN_AI__HISTORY_DB_PATH \
+        ATUIN_AI__OPENING__SEND_CWD ATUIN_AI__OPENING__SEND_LAST_COMMAND \
+        ATUIN_AI__ENABLED ATUIN_AI__ENDPOINT_PROTOCOL ATUIN_AI__SEND_CWD \
         ATUIN_AI__CAPABILITIES__ENABLE_HISTORY_SEARCH \
         ATUIN_AI__CAPABILITIES__ENABLE_HISTORY_OUTPUT \
         ATUIN_AI__CAPABILITIES__ENABLE_FILE_TOOLS \
@@ -34,6 +43,34 @@ if command -v atuin > /dev/null 2>&1; then
     done
     unset _atuin_var
 
+
+    # Succeeds when atuin-ai may talk to $ATUIN_AI__ENDPOINT from this shell.
+    # One test behind both entry points to the assistant, the `?` binding below
+    # and `how`, because two copies of the rule would drift.
+    #
+    #   unset or empty endpoint    refused on every profile. atuin-ai would fall
+    #                              back to the endpoint in ~/.atuin/ai.toml, an
+    #                              untracked file this gate cannot see, so "no
+    #                              variable" has to mean "no assistant".
+    #   DOTFILES_PROFILE=personal  any endpoint.
+    #   anything else              loopback literals only, as in nvim's ai.lua.
+    #                              No `@` anywhere: a loopback literal written as
+    #                              userinfo, then `@` and a REMOTE host, must not
+    #                              pass for loopback.
+    __atuin_ai_endpoint_allowed() {
+        [ -n "${ATUIN_AI__ENDPOINT-}" ] || return 1
+        [ "${DOTFILES_PROFILE:-work}" = personal ] && return 0
+        case "$ATUIN_AI__ENDPOINT" in
+            *@*) return 1 ;;
+            http://* | https://*) ;;
+            *) return 1 ;;
+        esac
+        case "${ATUIN_AI__ENDPOINT#*://}" in
+            127.0.0.1 | 127.0.0.1[:/]* | localhost | localhost[:/]* | \
+                "[::1]" | "[::1]"[:/]*) return 0 ;;
+        esac
+        return 1
+    }
 
     # WORK MACHINES TALK TO NO SERVER. Local sqlite only.
     #
@@ -58,15 +95,15 @@ if command -v atuin > /dev/null 2>&1; then
     # machine, which sends nothing anywhere. What matters is where the prompt
     # goes, so test the endpoint, exactly as nvim's ai.lua does. A remote
     # endpoint is refused on a work profile; loopback is fine on any profile.
+    #
+    # The token goes with a refused endpoint. It is the remote server's bearer
+    # credential, injected from Infisical through the secrets cache, and a work
+    # shell that cannot reach that server has no business carrying it.
     if [ "${DOTFILES_PROFILE:-work}" != "personal" ]; then
         export ATUIN_AUTO_SYNC=false
         unset ATUIN_SYNC_ADDRESS
-        case "${ATUIN_AI__ENDPOINT-}" in
-            http://127.0.0.1 | http://127.0.0.1:* | \
-                http://localhost | http://localhost:* | \
-                "http://[::1]" | "http://[::1]:"*) ;;
-            *) unset ATUIN_AI__ENABLED ATUIN_AI__ENDPOINT ;;
-        esac
+        __atuin_ai_endpoint_allowed ||
+            unset ATUIN_AI__ENABLED ATUIN_AI__ENDPOINT ATUIN_AI__API_TOKEN
     elif [ -z "${ATUIN_SYNC_ADDRESS-}" ]; then
         # Personal, but no sync server configured yet. Force sync OFF rather
         # than letting atuin fall back to its upstream default of
@@ -79,11 +116,29 @@ if command -v atuin > /dev/null 2>&1; then
 
     eval "$(atuin init zsh)"
 
+    # `?` at an empty prompt is the AI agent, which atuin 18.27 moved out of the
+    # core binary into the standalone atuin-ai client (installed by metapac's
+    # cargo backend). It has to come AFTER `atuin init`: its widget is built on
+    # atuin's, and on a pre-18.27 atuin, whose own init still binds `?` to the
+    # removed built-in agent, the later bind is the one that wins.
+    #
+    # No ai.toml: atuin-ai reads ATUIN_AI__ENDPOINT and ATUIN_AI__API_TOKEN from
+    # the environment, the same seam as everything above, so the endpoint stays
+    # in the untracked 99-local drop-in and the token in Infisical. Bound only
+    # when the gate passes.
+    if command -v atuin-ai > /dev/null 2>&1 && __atuin_ai_endpoint_allowed; then
+        eval "$(atuin-ai init zsh)"
+    fi
+
     # `how size disk` -> proposes the df/du command.
     #
-    # "$*" and not "$@": `atuin ai inline` takes the query as ONE positional
+    # "$*" and not "$@": `atuin-ai inline` takes the query as ONE positional
     # argument, so passing the words separately would send only the first and
     # silently drop the rest.
+    #
+    # It re-runs the endpoint gate at CALL time rather than trusting the unset
+    # above: an endpoint exported by hand later in this shell must not reach a
+    # remote server from a work profile through the side door.
     #
     # `inline` proposes onto the prompt and does not execute — the same posture
     # as enter_accept = false in config.toml. It is a function rather than an
@@ -93,6 +148,14 @@ if command -v atuin > /dev/null 2>&1; then
             echo "usage: how <what you want to do>   e.g. how size disk" >&2
             return 2
         fi
-        atuin ai inline -- "$*"
+        if ! command -v atuin-ai > /dev/null 2>&1; then
+            echo "how: atuin-ai is not installed (metapac cargo backend; see core.toml)" >&2
+            return 127
+        fi
+        if ! __atuin_ai_endpoint_allowed; then
+            echo "how: no usable ATUIN_AI__ENDPOINT (unset, or remote on a non-personal profile)" >&2
+            return 1
+        fi
+        atuin-ai inline -- "$*"
     }
 fi

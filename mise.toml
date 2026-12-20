@@ -185,7 +185,7 @@ run = "mise-scripts/setup-openrig.sh"
 
 [tasks."setup:atuin-ai-server"]
 description = "Start atuin-ai-server on 127.0.0.1:8080 (per machine — it starts a container)"
-# The atuin client speaks the Atuin AI protocol, not OpenAI, so it cannot reach
+# The atuin-ai client speaks the Atuin AI protocol, not OpenAI, so it cannot reach
 # Ollama directly; this is the translator. The compose file pins the image by
 # digest and publishes on loopback only — that publish is the security boundary,
 # since the server has no auth by default.

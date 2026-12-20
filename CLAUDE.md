@@ -603,7 +603,7 @@ quarter the size looks like it worked.
 
 ### `role/chat` has two hard requirements, and they eliminated the obvious pick
 
-atuin AI runs with file tools and command execution enabled, so the chat model
+atuin-ai runs with file tools and command execution enabled, so the chat model
 must **call tools** and must **not think** — a thinking preamble is paid on every
 query. Measured 2026-08-31, same prompt and tool schema:
 
@@ -685,9 +685,18 @@ environment, and three properties of it are load-bearing.
 in `config.toml` cannot be overridden by the env. Verified on 18.18.1. So every
 profile-varying key is *deliberately absent* from the tracked
 `atuin/.config/atuin/config.toml`; writing a "sensible default" for one there
-silently switches its override off forever. The five: `sync_address`,
-`auto_sync`, `ai.enabled`, `ai.endpoint`, `ai.model`. `ai.api_token` is a
-credential and is in neither place.
+silently switches its override off forever. Two remain: `sync_address` and
+`auto_sync`.
+
+The AI agent left atuin in 18.27 and is the standalone `atuin-ai` client now
+(metapac cargo, `core.toml`). It reads `ATUIN_AI__<KEY>` from the environment
+just as the old `[ai]` table did, so this repo writes no `~/.atuin/ai.toml`:
+`ATUIN_AI__ENDPOINT` stays in `99-local`, and `ATUIN_AI__API_TOKEN` (the
+server's bearer token, a credential) comes from Infisical via the secrets cache.
+The drop-ins bind `?` with `atuin-ai init` after `atuin init`, and only when the
+endpoint passes the profile gate — **an unset endpoint means no hook**, because
+atuin-ai would otherwise fall back to an `ai.toml` the gate cannot see. A
+refused endpoint takes the token with it. `how` re-runs the gate at call time.
 
 **2. These do NOT go in `local.env`, and must not be added to `required-env`.**
 An empty `ATUIN_*` value is not read as "unset" — it is parsed, it fails, and it
