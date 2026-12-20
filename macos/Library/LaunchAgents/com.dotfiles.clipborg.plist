@@ -17,9 +17,10 @@
   ~/Applications when /Applications is not writable. Not the bare binary:
   macOS ties the Accessibility and pasteboard grants to the bundle.
   `sh -c` because launchd does not expand $HOME in an argument. With no bundle
-  installed the job exits 0 without output, and KeepAlive retries it every
-  ThrottleInterval (cheap, but not silent in `launchctl print`). Output is
-  appended to ~/Library/Logs/clipborg.log, where Console.app also finds it.
+  installed the job writes one WARN line to the log and exits 0. KeepAlive
+  retries it every ThrottleInterval, so the line is written only when it is not
+  already the last line. Output is appended to ~/Library/Logs/clipborg.log,
+  where Console.app also finds it.
 
   XDG_CONFIG_HOME is deliberately left unset: the daemon falls back to
   ~/.config/clipborg/config.toml, which is where the clipborg package stows it,
@@ -42,7 +43,7 @@
     <array>
         <string>/bin/sh</string>
         <string>-c</string>
-        <string>c="/Applications/clipborg.app/Contents/MacOS/clipborg-daemon"; [ -x "$c" ] || c="$HOME/Applications/clipborg.app/Contents/MacOS/clipborg-daemon"; [ -x "$c" ] || exit 0; mkdir -p "$HOME/Library/Logs"; exec "$c" &gt;&gt;"$HOME/Library/Logs/clipborg.log" 2&gt;&amp;1</string>
+        <string>l="$HOME/Library/Logs/clipborg.log"; mkdir -p "$HOME/Library/Logs"; c="/Applications/clipborg.app/Contents/MacOS/clipborg-daemon"; [ -x "$c" ] || c="$HOME/Applications/clipborg.app/Contents/MacOS/clipborg-daemon"; if [ ! -x "$c" ]; then m="no clipborg-daemon in /Applications/clipborg.app or ~/Applications/clipborg.app; run packaging/macos/bundle.sh"; tail -n 1 "$l" 2&gt;/dev/null | grep -qF "$m" || echo "$(date -u +%Y-%m-%dT%H:%M:%SZ)  WARN launchd: $m" &gt;&gt;"$l"; exit 0; fi; exec "$c" &gt;&gt;"$l" 2&gt;&amp;1</string>
     </array>
 
     <key>EnvironmentVariables</key>
