@@ -39,8 +39,11 @@ One process per device because the AU05 and the built-in keyboard send the same
 keys (Esc, Space, arrows, Left Option), and one config could not tell them
 apart. Each file names its device with `macos-dev-names-include`.
 
-The plists are generated, not tracked. They carry the resolved Cellar path of the
-binary, which differs per machine.
+The plists are generated, not tracked. They run a root-owned copy of the
+binary, `/usr/local/libexec/kanata/kanata` (root:wheel 755), never the Homebrew
+Cellar binary. The Cellar is user-writable, so a daemon that ran it would let
+any process running as you replace the file and get root at the next start. The
+task copies the binary again only when brew's copy has different bytes.
 
 ### The driver is version-locked to kanata
 
@@ -69,9 +72,10 @@ mise run setup:kanata                      # restart with the permissions in pla
 ```
 
 kanata needs **both** permissions. 1.12 checks Input Monitoring first and then
-Accessibility, so they fail one at a time. The `+` file picker hides `/opt`, so
-run `open -R "$(realpath "$(command -v kanata)")"` and drag the binary into each
-list instead.
+Accessibility, so they fail one at a time. Grant them to the root-owned copy,
+not the brew binary. The `+` file picker hides `/usr`, so run
+`open -R /usr/local/libexec/kanata/kanata` and drag the binary into each list
+instead.
 
 On **macOS 27.3** the Accessibility list moved to Privacy & Security > **System
 & App Protection Override**, which now spells out what that grant always
@@ -80,8 +84,10 @@ Apps** option does not fit a keyboard remapper, which has to type into every
 app. Hex (the Vibe Key's dictation app) needs the same full grant: 3.9 treats a
 per-app grant as not granted and never finishes onboarding.
 
-Both grants are per path, and the path is the versioned Cellar binary.
-**Redo both after every kanata upgrade.**
+Both grants name the binary at `/usr/local/libexec/kanata/kanata`. A kanata
+upgrade replaces that file, so **redo both after every kanata upgrade.** On a
+machine set up before this copy existed, the old grants name the Cellar path:
+remove those entries and add the new path.
 
 ## Escape hatches
 
