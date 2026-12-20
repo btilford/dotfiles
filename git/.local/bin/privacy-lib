@@ -1,0 +1,34 @@
+# shellcheck shell=sh
+# Shared helpers for the private-text gate. Sourced, never run.
+#   . "$(dirname "$0")/privacy-lib"
+# Used by git-private-commit-msg and git-spice-text-gate.
+
+# privacy_is_public: true when the repo in the current directory publishes.
+privacy_is_public() {
+  scope=$(command -v privacy-scope) || return 1
+  "$scope" > /dev/null
+}
+
+# privacy_check LABEL   (text on stdin)
+# 0 clean, 1 a hit (report on stderr, never the text), 3 the checker or its gate
+# is unavailable (warning on stderr). Callers FAIL OPEN on 3: a machine without
+# the dotfiles checkout must still be able to commit.
+privacy_check() {
+  chk=$(command -v private-text-check) || {
+    echo "$1: private-text-check not on PATH — text NOT checked" >&2
+    return 3
+  }
+  out=$("$chk" - 2>&1)
+  case $? in
+    0) return 0 ;;
+    1)
+      echo "$1: private content found:" >&2
+      printf '%s\n' "$out" | sed 's/^/    /' >&2
+      return 1
+      ;;
+    *)
+      printf '%s\n' "$out" | sed "s/^/$1: /" >&2
+      return 3
+      ;;
+  esac
+}

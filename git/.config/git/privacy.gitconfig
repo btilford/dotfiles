@@ -1,0 +1,22 @@
+# Private-text gate on every commit message, in every repo on the machine.
+#
+# A config-based hook (git 2.54+), the same mechanism as hk.gitconfig, so it
+# replaces nothing: .git/hooks/* and the hk hooks still run. The command checks
+# whether the repo publishes (a github.com remote, or a managed/public/ GitLab
+# group) and stands down otherwise; see git/.local/bin/privacy-scope.
+#
+# The friendly-name must NOT be a hook event name (fatal ambiguity with
+# hook.<event>.enabled), hence private-commit-msg.
+#
+# The command is a fail-open shim, not a bare path. A bare path that is missing
+# (dotfiles pulled before `stow git` ran) would make EVERY git commit in EVERY
+# repo fail, and PRIVATE_GATE=0 could not bypass it. Git runs the value through
+# the shell and appends the hook's arguments, so they arrive as "$@" after `sh`.
+# The whole value is double-quoted because an unquoted `;` starts a git config
+# comment; the single quotes inside are for the shell, not for git.
+#
+# Per-repo override: git config privacy.gate always|never.
+# One-off: PRIVATE_GATE=0 git commit ...  (--no-verify skips all hooks.)
+[hook "private-commit-msg"]
+	command = "sh -c '[ -x ~/.local/bin/git-private-commit-msg ] || exit 0; exec ~/.local/bin/git-private-commit-msg \"$@\"' sh"
+	event = commit-msg

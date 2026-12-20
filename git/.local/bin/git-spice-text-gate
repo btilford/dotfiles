@@ -1,0 +1,127 @@
+#!/usr/bin/env sh
+# Gate for git-spice commands that publish text. Called by git-spice-redact
+# BEFORE it runs git-spice, with git-spice's own arguments:
+#
+#   git-spice-text-gate branch submit --title T --body B --fill ...
+#
+# git-spice talks to the forge API itself, so no gh/glab wrapper sees it. For a
+# submit-class command this checks, in a public repo only:
+#   - the --title and --body values, and
+#   - the commit messages of the branches being submitted, since --fill and the
+#     default title/body come from them. `branch submit` checks that branch's own
+#     commits; `upstack`, `downstack` and `stack` check the branches they cover,
+#     read from `git-spice log short --json`. Without that (no python3, no
+#     git-spice) it falls back to every local branch trunk lacks, which errs
+#     towards blocking.
+# Exit 0 allowed. Exit 1 refused, naming the field and category, never the text.
+# PRIVATE_GATE=0 skips. A missing checker or gate warns and allows.
+set -u
+[ "${PRIVATE_GATE:-1}" = "0" ] && exit 0
+
+# Leading words: the command path, up to the first flag. `bs`, `ss`, `uss` and
+# `dss` are git-spice's shorthands; `submit` and `s` the long and short verbs.
+kind=
+submit=
+n=0
+for w in "$@"; do
+  case $w in -*) break ;; esac
+  n=$((n + 1))
+  if [ "$n" -eq 1 ]; then
+    case $w in
+      branch | b) kind=branch ;;
+      stack | s) kind=stack ;;
+      upstack | us) kind=upstack ;;
+      downstack | ds) kind=downstack ;;
+      bs) kind=branch submit=1 ;;
+      ss) kind=stack submit=1 ;;
+      uss) kind=upstack submit=1 ;;
+      dss) kind=downstack submit=1 ;;
+    esac
+  else
+    case $w in submit | s) [ "$n" -eq 2 ] && submit=1 ;; esac
+  fi
+done
+[ -n "$submit" ] || exit 0
+
+# shellcheck source=privacy-lib
+. "$(dirname "$0")/privacy-lib" 2> /dev/null || exit 0
+privacy_is_public || exit 0
+
+fail=0
+check() { # label, text
+  printf '%s\n' "$2" | privacy_check "git-spice-text-gate ($1)"
+  [ $? -ne 1 ] || fail=1
+}
+
+prev=
+for a in "$@"; do
+  case "$prev" in
+    --title) check "--title" "$a" ;;
+    --body) check "--body" "$a" ;;
+  esac
+  case "$a" in
+    --title=*) check "--title" "${a#--title=}" ;;
+    --body=*) check "--body" "${a#--body=}" ;;
+  esac
+  prev=$a
+done
+
+trunk=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2> /dev/null)
+if [ -z "$trunk" ]; then
+  for t in origin/main origin/master main master; do
+    git rev-parse --verify --quiet "$t" > /dev/null && trunk=$t && break
+  done
+fi
+
+# Which branches does this submit cover? Prints "<branches>" then "<exclude ref>".
+scope_branches() {
+  command -v python3 > /dev/null 2>&1 || return 1
+  git-spice log short --json 2> /dev/null | python3 -c '
+import json, sys
+kind = sys.argv[1]
+nodes = {}
+for line in sys.stdin:
+    line = line.strip()
+    if line:
+        d = json.loads(line)
+        nodes[d["name"]] = d
+cur = next((n for n, d in nodes.items() if d.get("current")), None)
+if cur is None:
+    sys.exit(1)
+trunk = next((n for n, d in nodes.items() if "down" not in d), None)
+down = lambda n: nodes[n].get("down", {}).get("name")
+def up(n):
+    r = [n]
+    for u in nodes[n].get("ups", []):
+        r += up(u["name"])
+    return r
+def downs(n):
+    r = []
+    while n and n != trunk:
+        r.append(n)
+        n = down(n)
+    return r
+sel = {"branch": [cur], "upstack": up(cur), "downstack": downs(cur),
+       "stack": downs(cur) + up(cur)[1:]}[kind]
+excl = {"branch": down(cur), "upstack": down(cur)}.get(kind, trunk)
+print(" ".join(dict.fromkeys(b for b in sel if b != trunk)))
+print(excl or "")
+' "$kind"
+}
+
+msgs=
+if info=$(scope_branches) && [ -n "$info" ]; then
+  names=$(printf '%s\n' "$info" | sed -n 1p)
+  excl=$(printf '%s\n' "$info" | sed -n 2p)
+  # shellcheck disable=SC2086  # names is a list of branch names
+  [ -z "$names" ] || msgs=$(git log $names --not "${excl:-$trunk}" --format='%B' 2> /dev/null)
+elif [ -n "$trunk" ]; then
+  msgs=$(git log --branches --not "$trunk" --format='%B' 2> /dev/null)
+fi
+[ -z "$msgs" ] || check "commit messages that submit may use" "$msgs"
+
+if [ "$fail" -ne 0 ]; then
+  echo "  This repo is public. Fix the text or amend the commit. Skip once: PRIVATE_GATE=0 …" >&2
+  exit 1
+fi
+exit 0

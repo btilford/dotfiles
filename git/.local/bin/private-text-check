@@ -1,0 +1,60 @@
+#!/usr/bin/env sh
+# Check outbound text (a commit message, a PR/MR title or body, a comment) for
+# private content. Reads FILE, or stdin when FILE is `-` or absent.
+#
+#   private-text-check [FILE|-]
+#
+# Exit 0 clean. Exit 1 a hit. Exit 3 the gate itself is unavailable.
+#
+# A thin wrapper over mise-scripts/no-local-values.sh --message, so there is ONE
+# rule set: local.env values (this covers the self-hosted GitLab host, which is
+# in local.env), the generic shapes, and scrub.patterns. It adds one rule that
+# only makes sense for prose about to be published: agent session references.
+#
+# The verdict is the gate's EXIT STATUS. The gate prints the offending line when
+# it runs on a message, so the output is only ever used for display, and only its
+# header lines are shown (the category, the scrub.patterns line number or the
+# local.env variable name). This script NEVER prints matched text.
+#
+# This is a stopgap. A quiet --text mode in the canonical gate would remove the
+# output filtering; forgekit is expected to replace this checker.
+#
+# Locating the gate: $DOTFILES_REPO/mise-scripts/no-local-values.sh, default
+# ~/dotfiles. Nothing here is an absolute path.
+set -u
+
+src=${1:--}
+tmp=$(mktemp) || exit 3
+trap 'rm -f "$tmp"' EXIT INT TERM
+
+if [ "$src" = "-" ]; then cat > "$tmp"; else cat "$src" > "$tmp" || exit 3; fi
+
+gate="${DOTFILES_REPO:-$HOME/dotfiles}/mise-scripts/no-local-values.sh"
+if [ ! -x "$gate" ]; then
+  echo "private-text-check: gate script not found ($gate) — text NOT checked" >&2
+  exit 3
+fi
+
+status=0
+
+out=$("$gate" --message "$tmp" 2>&1 > /dev/null)
+case $? in
+  0) ;;
+  1)
+    status=1
+    hdr=$(printf '%s\n' "$out" | grep -E '^  ✗ ' | sed 's/^  ✗ /private-text-check: /; s/:$//')
+    [ -n "$hdr" ] || hdr="private-text-check: the private-content gate reported a hit"
+    printf '%s\n' "$hdr" >&2
+    ;;
+  *)
+    echo "private-text-check: the gate failed to run — text NOT checked" >&2
+    exit 3
+    ;;
+esac
+
+if grep -Eqi 'Claude-Session:|claude\.ai/code/session' "$tmp"; then
+  echo "private-text-check: agent session reference" >&2
+  status=1
+fi
+
+exit "$status"

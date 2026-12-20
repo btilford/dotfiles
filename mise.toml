@@ -288,6 +288,10 @@ fi
 description = "Capture the quickshell surfaces in a headless nested compositor"
 run = "mise-scripts/visual-capture.sh"
 
+[tasks."test:no-leak"]
+description = "Assert the private-text gate: checker, scope, commit-msg hook, git-spice gate"
+run = "mise-scripts/no-leak-test.sh"
+
 [tasks."test:launcher-rank"]
 description = "Assert the launcher's usage ranking in a headless nested compositor"
 run = "mise-scripts/launcher-rank-test.sh"
