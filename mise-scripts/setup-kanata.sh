@@ -6,6 +6,7 @@
 # user process can rewrite. So, like greeter/, this COPIES into system paths:
 #
 #   kanata/*.kbd            -> /etc/kanata/                    (root:wheel 644)
+#   kanata binary           -> /usr/local/libexec/kanata/      (root:wheel 755)
 #   generated plists        -> /Library/LaunchDaemons/         (root:wheel 644)
 #     org.pqrs.Karabiner-VirtualHIDDevice-Daemon   the driver's user-space half
 #     dev.kanata.macbook                           kanata on macbook.kbd
@@ -70,14 +71,16 @@ if [[ -d /Applications/Karabiner-Elements.app ]]; then
   then reboot, and re-run this task"
 fi
 
-# 2. kanata, and the driver version it needs.
-command -v kanata > /dev/null || die "kanata not installed (metapac macos.toml): brew install kanata"
-kver=$(kanata --version | awk '{print $2}')
+# 2. kanata, and the driver version it needs. Resolved from brew's own prefix,
+# never a PATH lookup: whatever is found here is what root will run.
+brew_bin=$(brew --prefix kanata 2> /dev/null)/bin/kanata
+[[ -x $brew_bin ]] || die "kanata not installed (metapac macos.toml): brew install kanata"
+brew_bin=$(realpath "$brew_bin")
+kver=$("$brew_bin" --version | awk '{print $2}')
 pair=$(driver_for "${kver%.*}") ||
   die "no known driver for kanata $kver — add it to driver_for() from kanata's docs/setup-macos.md"
 read -r drv_ver drv_sha <<< "$pair"
-bin=$(realpath "$(command -v kanata)")
-brew list --pinned 2> /dev/null | grep -qx kanata || {
+grep -qx kanata <<< "$(brew list --pinned 2> /dev/null)" || {
   say "brew pin kanata (an upgrade must not outrun driver $drv_ver)"
   brew pin kanata
 }
@@ -109,8 +112,8 @@ esac
 
 # 4. Configs: validate before anything is replaced, then copy root-owned.
 for i in "${instances[@]}"; do
-  kanata --check -c "$src/$i.kbd" > /dev/null 2>&1 || {
-    kanata --check -c "$src/$i.kbd" >&2 || true
+  "$brew_bin" --check -c "$src/$i.kbd" > /dev/null 2>&1 || {
+    "$brew_bin" --check -c "$src/$i.kbd" >&2 || true
     die "$i.kbd does not validate; nothing installed"
   }
 done
@@ -120,7 +123,20 @@ for i in "${instances[@]}"; do
   sudo install -o root -g wheel -m 644 "$src/$i.kbd" "$etc/$i.kbd"
 done
 
-# 5. LaunchDaemons. Generated, not tracked: they carry the resolved binary path.
+# 5. The binary root runs. A root daemon must not exec a file that a user
+# process can replace, and the Homebrew Cellar is user-writable: anything running
+# as this user could swap the binary and get root at the next daemon start. So
+# root runs a root-owned COPY. It is replaced only when the bytes differ, so a
+# re-run with the same kanata keeps the permission grants below.
+bin=/usr/local/libexec/kanata/kanata
+if ! sudo cmp -s "$brew_bin" "$bin"; then
+  say "installing $bin (kanata $kver)"
+  sudo install -d -o root -g wheel -m 755 "${bin%/*}"
+  sudo install -o root -g wheel -m 755 "$brew_bin" "$bin"
+fi
+[[ $("$bin" --version | awk '{print $2}') == "$kver" ]] || die "$bin is not kanata $kver after install"
+
+# 6. LaunchDaemons. Generated, not tracked.
 plist() { # label, log, program args...
   local label=$1 log=$2
   shift 2
@@ -170,9 +186,9 @@ for i in "${instances[@]}"; do
     load "dev.kanata.$i"
 done
 
-# 6. Report. Input Monitoring AND Accessibility are TCC grants only the user can
-# give (kanata 1.12 checks both before it opens a device), and both are per
-# binary path: they have to be redone whenever the Cellar path changes.
+# 7. Report. Input Monitoring AND Accessibility are TCC grants only the user can
+# give (kanata 1.12 checks both before it opens a device). They name the binary
+# copied above, so they have to be redone whenever a new kanata replaces it.
 sleep 3
 for i in "${instances[@]}"; do
   printf '%-8s %s\n' "$i" "$(sudo launchctl print "system/dev.kanata.$i" 2> /dev/null | awk '/^\tstate =/{print $3}')"
