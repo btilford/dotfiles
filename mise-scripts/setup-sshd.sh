@@ -178,8 +178,8 @@ else
   bad=
   for kv in "passwordauthentication no" "kbdinteractiveauthentication no" \
     "permitrootlogin no" "authenticationmethods publickey"; do
-    printf '%s\n' "$eff" | grep -qx "$kv" || bad="$bad
-    want '$kv', got '$(printf '%s\n' "$eff" | grep "^${kv%% *} " || echo unset)'"
+    printf '%s\n' "$eff" | grep -qix "$kv" || bad="$bad
+    want '$kv', got '$(printf '%s\n' "$eff" | grep -i "^${kv%% *} " || echo unset)'"
   done
   [ -z "$bad" ] || die "an earlier config source overrides $dest:$bad
   Look for a drop-in sorting before 00- in /etc/ssh/sshd_config.d/, or a line above the Include in $main."
