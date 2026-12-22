@@ -109,7 +109,7 @@ close_window() {
     say "password login CLOSED"
   fi
   if sudo "$sshd_bin" -T -C "user=$(id -un),host=localhost,addr=127.0.0.1" 2> /dev/null |
-    grep -qx 'passwordauthentication yes'; then
+    grep -qix 'passwordauthentication yes'; then
     warn "sshd still allows passwords after closing: another config source sets it"
   fi
 }
@@ -183,7 +183,7 @@ sudo sh -c "$reload" || die "reload failed"
 
 me=$(id -un)
 eff=$(sudo "$sshd_bin" -T -C "user=$me,host=localhost,addr=127.0.0.1")
-printf '%s\n' "$eff" | grep -qx 'passwordauthentication yes' ||
+printf '%s\n' "$eff" | grep -qix 'passwordauthentication yes' ||
   die "an earlier config source still sets PasswordAuthentication no; a drop-in sorting before $(basename "$dest")?"
 
 say "password login OPEN for $minutes min. From the other machine run:"
