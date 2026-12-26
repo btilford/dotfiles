@@ -701,7 +701,6 @@ arch = { packages = [
   "wireplumber",
   "wl-clipboard",
   "wlogout",
-  "wlroots0.19",
   "woeusb",
   "wofi",
   "worktrunk",
